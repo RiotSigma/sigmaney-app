@@ -33,31 +33,22 @@ jobs:
           npx cap sync android
           node scripts/apply-android-config.mjs
 
-      - name: Decode persistent keystore (if configured in Secrets)
-        if: ${{ secrets.SIGMANEY_KEYSTORE_B64 != '' }}
+      - name: Build APK (Signed Release if keystore secrets set, else Debug)
         env:
           SIGMANEY_KEYSTORE_B64: ${{ secrets.SIGMANEY_KEYSTORE_B64 }}
-        run: |
-          echo "$SIGMANEY_KEYSTORE_B64" | base64 -d > "${{ github.workspace }}/sigmaney-release.jks"
-
-      - name: Build Signed Release APK (preserves user data across updates)
-        if: ${{ secrets.SIGMANEY_KEYSTORE_B64 != '' }}
-        env:
-          SIGMANEY_KEYSTORE_PATH: ${{ github.workspace }}/sigmaney-release.jks
           SIGMANEY_KEYSTORE_PASS: ${{ secrets.SIGMANEY_KEYSTORE_PASS }}
           SIGMANEY_KEY_ALIAS: ${{ secrets.SIGMANEY_KEY_ALIAS }}
           SIGMANEY_KEY_PASS: ${{ secrets.SIGMANEY_KEY_PASS }}
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleRelease
-
-      - name: Build Debug APK (fallback if keystore secrets not set)
-        if: ${{ secrets.SIGMANEY_KEYSTORE_B64 == '' }}
-        run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          if [ -n "$SIGMANEY_KEYSTORE_B64" ]; then
+            echo "$SIGMANEY_KEYSTORE_B64" | base64 -d > "${{ github.workspace }}/sigmaney-release.jks"
+            export SIGMANEY_KEYSTORE_PATH="${{ github.workspace }}/sigmaney-release.jks"
+            ./gradlew assembleRelease
+          else
+            ./gradlew assembleDebug
+          fi
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
