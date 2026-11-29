@@ -1,11 +1,9 @@
 {
-  "name": "sigmaney-mobile",
-  "version": "1.0.0",
-  "description": "Sigmaney — мобильное приложение учёта финансов и чеков",
+  "name": "sigmaney-app",
+  "version": "2.2.0",
   "private": true,
   "scripts": {
-    "cap:init-android": "npx cap add android && node scripts/apply-android-config.mjs && npx cap sync android",
-    "cap:sync": "node scripts/apply-android-config.mjs && npx cap sync android"
+    "cap:sync": "npx cap sync android && node scripts/apply-android-config.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^6.1.2",
