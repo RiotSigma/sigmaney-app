@@ -990,6 +990,9 @@
           if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
           fbAuth = firebase.auth();
           fbDb = firebase.firestore();
+          try {
+            fbDb.settings({ experimentalForceLongPolling: true, merge: true });
+          } catch (e) {}
           fbAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
           fbReady = true;
         }
@@ -1125,26 +1128,39 @@
         }
         badge.className = 'server-pill';
         badge.textContent = '⏳ Проверка сервера...';
+        let lastSeen = 0;
+        let lastErr = '';
         try {
-          const snap = await fbDb.collection('server_status').doc('pc').get();
+          const snap = await fbDb.collection('server_status').doc('pc').get({ source: 'server' });
           const data = snap.exists ? snap.data() : null;
-          const lastSeen = data && data.lastSeen ? Number(data.lastSeen) : 0;
-          const isOnline = (Date.now() - lastSeen) <= PC_HEARTBEAT_TTL_MS;
-          state.pcOnline = isOnline;
-          if (isOnline) {
-            badge.className = 'server-pill online';
-            badge.textContent = '🟢 Сервер (ПК) онлайн';
-          } else {
-            badge.className = 'server-pill offline';
-            badge.textContent = '🔴 Ошибка подключения к серверу';
-          }
-          return isOnline;
+          lastSeen = data && data.lastSeen ? Number(data.lastSeen) : 0;
         } catch (err) {
-          state.pcOnline = false;
-          badge.className = 'server-pill offline';
-          badge.textContent = '🔴 Ошибка подключения к серверу';
-          return false;
+          lastErr = (err && (err.code || err.message)) ? String(err.code || err.message) : 'sdk_error';
+          // Fallback: прямой HTTPS REST-запрос к Firestore (обходит блокировки WebChannel в WebView)
+          try {
+            const restUrl = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents/server_status/pc?key=${encodeURIComponent(FIREBASE_CONFIG.apiKey)}`;
+            const restJson = await httpGetJson(restUrl);
+            const f = restJson && restJson.fields && restJson.fields.lastSeen;
+            if (f) {
+              lastSeen = Number(f.integerValue || f.doubleValue || f.stringValue || 0);
+              lastErr = '';
+            }
+          } catch (restErr) {
+            lastErr = (restErr && restErr.message) ? restErr.message : lastErr;
+          }
         }
+        const isOnline = lastSeen > 0 && (Date.now() - lastSeen) <= PC_HEARTBEAT_TTL_MS;
+        state.pcOnline = isOnline;
+        if (isOnline) {
+          badge.className = 'server-pill online';
+          badge.textContent = '🟢 Сервер (ПК) онлайн';
+        } else {
+          badge.className = 'server-pill offline';
+          badge.textContent = lastErr
+            ? `🔴 Нет связи с сервером (${lastErr.slice(0, 32)})`
+            : '🔴 Ошибка подключения к серверу (ПК не в сети)';
+        }
+        return isOnline;
       }
 
       function startUnauthPcMonitor() {
