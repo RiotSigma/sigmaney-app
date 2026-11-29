@@ -1661,20 +1661,33 @@
         return await resp.json();
       }
 
-      async function httpPostFormJson(url, bodyStr) {
+      async function httpPostFormJson(url, paramsOrStr) {
+        const isObj = paramsOrStr && typeof paramsOrStr === 'object';
+        const bodyStr = isObj ? new URLSearchParams(paramsOrStr).toString() : String(paramsOrStr || '');
         if (window.Capacitor?.Plugins?.CapacitorHttp) {
+          const dataObj = isObj ? paramsOrStr : Object.fromEntries(new URLSearchParams(bodyStr).entries());
           const res = await window.Capacitor.Plugins.CapacitorHttp.post({
             url,
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            data: bodyStr
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded',
+              'Accept': 'application/json'
+            },
+            data: dataObj
           });
-          return typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
+          if (typeof res.data === 'string') {
+            try { return JSON.parse(res.data); } catch (e) { throw new Error('Некорректный ответ API: ' + res.data.slice(0, 80)); }
+          }
+          return res.data;
         }
         const resp = await fetch(url, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'Accept': 'application/json'
+          },
           body: bodyStr
         });
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
         return await resp.json();
       }
 
@@ -1807,39 +1820,80 @@
       }
 
       async function handleQrDecoded(qrStr) {
-        const qr = parseQrString(qrStr);
+        const cleanQr = String(qrStr || '').trim();
+        const qr = parseQrString(cleanQr);
         if (!qr) return showToast('Не удалось распознать QR-строку ФНС');
         const mode = state.settings.qrMode || 'hybrid';
         const apiToken = (state.settings.qrApiToken || '').trim();
 
+        if (mode === 'api' && !apiToken) {
+          return showToast('Укажите API-токен proverkacheka.com в Настройках');
+        }
+
+        let apiReason = '';
         if ((mode === 'api' || mode === 'hybrid') && apiToken) {
-          try {
-            showToast('Загрузка состава чека по API...');
-            let json = null;
-            if (!window.Capacitor?.Plugins?.CapacitorHttp && state.mailBridges.length > 0) {
+          showToast('Загрузка состава чека через proverkacheka.com...');
+          let json = null;
+          let lastErr = null;
+
+          // 1. В Android APK пробуем прямой нативный запрос через CapacitorHttp (с объектом параметров)
+          if (window.Capacitor?.Plugins?.CapacitorHttp) {
+            try {
+              json = await httpPostFormJson('https://proverkacheka.com/api/v1/check/get', {
+                token: apiToken,
+                qrraw: cleanQr
+              });
+            } catch (e) {
+              lastErr = e;
+            }
+          }
+
+          // 2. Если прямой запрос не удался (или запущено в браузере с CORS) — пробуем через GAS-прокси
+          if (!json && state.mailBridges.length > 0) {
+            try {
               const mb = state.mailBridges[0];
               const sep = mb.url.includes('?') ? '&' : '?';
-              const proxyUrl = `${mb.url}${sep}token=${encodeURIComponent(mb.token)}&action=qr_proxy&qrToken=${encodeURIComponent(apiToken)}&qrraw=${encodeURIComponent(qrStr)}`;
+              const proxyUrl = `${mb.url}${sep}token=${encodeURIComponent(mb.token)}&action=qr_proxy&qrToken=${encodeURIComponent(apiToken)}&qrraw=${encodeURIComponent(cleanQr)}`;
               json = await httpGetJson(proxyUrl);
-            } else {
-              const body = `token=${encodeURIComponent(apiToken)}&qrraw=${encodeURIComponent(qrStr)}`;
-              json = await httpPostFormJson('https://proverkacheka.com/api/v1/check/get', body);
+            } catch (e) {
+              lastErr = e;
             }
-            const d = json?.data?.json;
-            if (d && Array.isArray(d.items) && d.items.length) {
-              const store = d.user || d.retailPlace || 'Чек QR';
-              const items = d.items.map(it => ({
-                name: it.name || 'Товар',
-                amount: (Number(it.sum) || 0) / 100,
-                category: detectCategory((it.name || '') + ' ' + store)
-              }));
-              openMultiSplitEditor({ source: 'qr', store, date: qr.date, fn: qr.fn, fd: qr.fd, fp: qr.fp, targetAmount: qr.amount, items });
-              showToast('Состав чека загружен в Мультираздел!');
-              return;
-            }
-          } catch (e) {
-            if (mode === 'api') return showToast('Ошибка API proverkacheka.com');
           }
+
+          // 3. Последняя попытка напрямую через fetch (если без GAS-прокси)
+          if (!json && !window.Capacitor?.Plugins?.CapacitorHttp) {
+            try {
+              json = await httpPostFormJson('https://proverkacheka.com/api/v1/check/get', {
+                token: apiToken,
+                qrraw: cleanQr
+              });
+            } catch (e) {
+              lastErr = e;
+            }
+          }
+
+          const d = json?.data?.json || (json?.items ? json : null);
+          if (d && Array.isArray(d.items) && d.items.length) {
+            const store = d.user || d.retailPlace || 'Чек QR';
+            const items = d.items.map(it => ({
+              name: it.name || 'Товар',
+              amount: (Number(it.sum) || 0) / 100,
+              category: detectCategory((it.name || '') + ' ' + store)
+            }));
+            openMultiSplitEditor({ source: 'qr', store, date: qr.date, fn: qr.fn, fd: qr.fd, fp: qr.fp, targetAmount: qr.amount, items });
+            showToast(`Загружено позиций из чека: ${items.length}`);
+            return;
+          }
+
+          const code = json && json.code !== undefined ? Number(json.code) : null;
+          if (code === 0 || code === 2) apiReason = 'Чек ещё не появился в ФНС (попробуйте через пару минут)';
+          else if (code === 3) apiReason = 'Неверный токен или исчерпан лимит proverkacheka.com';
+          else if (code === 4) apiReason = 'Слишком частые запросы к proverkacheka.com — подождите';
+          else if (json?.data && typeof json.data === 'string') apiReason = json.data;
+          else if (lastErr) apiReason = 'Нет ответа от proverkacheka.com (' + (lastErr.message || 'сеть/CORS') + ')';
+          else apiReason = 'API не вернул список товаров';
+
+          if (mode === 'api') return showToast('Ошибка API: ' + apiReason);
         }
 
         openMultiSplitEditor({
@@ -1849,7 +1903,7 @@
           targetAmount: qr.amount,
           items: [{ name: 'Часть 1', amount: qr.amount, category: 'Прочие расходы' }]
         });
-        showToast('Мультираздел открыт — разбейте сумму по категориям');
+        showToast(apiReason ? (`${apiReason} — открыт ручной Мультираздел`) : 'Мультираздел открыт — разбейте сумму по категориям');
       }
 
       function parseRawInputToSplit(rawText) {
