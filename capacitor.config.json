@@ -1,13 +1,7 @@
 {
-  "appId": "com.sigmaney.app",
+  "appId": "com.riotsigma.sigmaney",
   "appName": "Sigmaney",
   "webDir": "www",
-  "server": {
-    "androidScheme": "https"
-  },
-  "android": {
-    "allowMixedContent": true
-  },
   "plugins": {
     "CapacitorHttp": {
       "enabled": true
