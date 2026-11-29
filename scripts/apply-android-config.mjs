@@ -120,27 +120,25 @@ if (fs.existsSync(buildGradlePath)) {
   gradle = gradle.replace(/versionCode\s+\d+/, 'versionCode 320');
   gradle = gradle.replace(/versionName\s+"[^"]+"/, 'versionName "3.2.0"');
 
-  if (!gradle.includes('SIGMANEY_KEYSTORE_PATH') && gradle.includes('buildTypes {')) {
-    const signingSnippet = `
-    signingConfigs {
+  if (!gradle.includes('SIGMANEY_KEYSTORE_PATH') && /buildTypes\s*\{\s*release\s*\{/.test(gradle)) {
+    const replacement = `signingConfigs {
         release {
             if (System.getenv("SIGMANEY_KEYSTORE_PATH") != null) {
                 storeFile file(System.getenv("SIGMANEY_KEYSTORE_PATH"))
                 storePassword System.getenv("SIGMANEY_KEYSTORE_PASS")
                 keyAlias System.getenv("SIGMANEY_KEY_ALIAS")
                 keyPassword System.getenv("SIGMANEY_KEY_PASS")
-                enableV1Signing true
-                enableV2Signing true
             }
         }
     }
-    buildTypes {`;
-    gradle = gradle.replace('buildTypes {', signingSnippet);
-    gradle = gradle.replace(
-      /release\s*\{/,
-      'release {\n            debuggable false\n            if (System.getenv("SIGMANEY_KEYSTORE_PATH") != null) { signingConfig signingConfigs.release }'
-    );
+    buildTypes {
+        release {
+            debuggable false
+            if (System.getenv("SIGMANEY_KEYSTORE_PATH") != null) {
+                signingConfig signingConfigs.release
+            }`;
+    gradle = gradle.replace(/buildTypes\s*\{\s*release\s*\{/, replacement);
   }
   fs.writeFileSync(buildGradlePath, gradle, 'utf8');
-  console.log('[Sigmaney] Updated build.gradle to v3.2.0 (versionCode 320, release signing V1+V2)');
+  console.log('[Sigmaney] Updated build.gradle to v3.2.0 (versionCode 320, release signing)');
 }
