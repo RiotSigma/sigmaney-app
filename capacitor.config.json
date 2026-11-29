@@ -3,23 +3,14 @@
   "appName": "Sigmaney",
   "webDir": "www",
   "server": {
-    "androidScheme": "https",
-    "hostname": "localhost",
-    "allowNavigation": [
-      "*.firebaseapp.com",
-      "*.googleapis.com",
-      "*.gstatic.com",
-      "script.google.com",
-      "script.googleusercontent.com",
-      "proverkacheka.com"
-    ]
+    "androidScheme": "https"
   },
   "android": {
     "allowMixedContent": true
   },
   "plugins": {
     "CapacitorHttp": {
-      "enabled": false
+      "enabled": true
     }
   }
 }
