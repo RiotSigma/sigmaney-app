@@ -3,13 +3,23 @@ package app.sigmaney.finance;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.os.Bundle;
 import android.provider.Telephony;
 import android.telephony.SmsMessage;
 import org.json.JSONObject;
 import java.util.Locale;
 
 public class SigmaneySmsReceiver extends BroadcastReceiver {
+    private static boolean isOtpOrSecurityCode(String low) {
+        return low.contains("код подтвержден")
+            || low.contains("код доступа")
+            || low.contains("код входа")
+            || low.contains("никому не сообщайте")
+            || low.contains("одноразовый пароль")
+            || low.contains("пароль для входа")
+            || low.contains("verification code")
+            || low.contains(" otp ");
+    }
+
     @Override
     public void onReceive(Context context, Intent intent) {
         if (intent == null || !Telephony.Sms.Intents.SMS_RECEIVED_ACTION.equals(intent.getAction())) {
@@ -32,6 +42,8 @@ public class SigmaneySmsReceiver extends BroadcastReceiver {
             if (body.isEmpty()) return;
 
             String low = (sender + " " + body).toLowerCase(Locale.ROOT);
+            if (isOtpOrSecurityCode(low)) return;
+
             boolean looksLikeBank = sender.equals("900")
                 || sender.equals("1000")
                 || low.contains("t-bank") || low.contains("tinkoff") || low.contains("т-банк")

@@ -23,7 +23,7 @@ import org.json.JSONObject;
     name = "SigmaneyAutoCapture",
     permissions = {
         @Permission(alias = "camera", strings = { Manifest.permission.CAMERA }),
-        @Permission(alias = "sms", strings = { Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS })
+        @Permission(alias = "sms", strings = { Manifest.permission.RECEIVE_SMS })
     }
 )
 public class SigmaneyAutoCapturePlugin extends Plugin {

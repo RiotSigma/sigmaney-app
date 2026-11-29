@@ -1,6 +1,6 @@
 {
   "name": "sigmaney-app",
-  "version": "2.2.0",
+  "version": "3.2.0",
   "private": true,
   "scripts": {
     "cap:sync": "npx cap sync android && node scripts/apply-android-config.mjs"

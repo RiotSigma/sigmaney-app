@@ -28,6 +28,17 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
         "ru.psbank.mobile"
     ));
 
+    private static boolean isOtpOrSecurityCode(String low) {
+        return low.contains("код подтвержден")
+            || low.contains("код доступа")
+            || low.contains("код входа")
+            || low.contains("никому не сообщайте")
+            || low.contains("одноразовый пароль")
+            || low.contains("пароль для входа")
+            || low.contains("verification code")
+            || low.contains(" otp ");
+    }
+
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
         if (sbn == null) return;
@@ -52,6 +63,8 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
         if (text.isEmpty() && title.isEmpty()) return;
 
         String combinedLow = (title + " " + text).toLowerCase(Locale.ROOT);
+        if (isOtpOrSecurityCode(combinedLow)) return;
+
         boolean isKnownBank = BANK_PACKAGES.contains(pkg);
         boolean hasPaymentKeyword = combinedLow.contains("покупка")
             || combinedLow.contains("оплата")
