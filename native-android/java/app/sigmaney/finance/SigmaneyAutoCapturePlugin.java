@@ -17,7 +17,6 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 import org.json.JSONArray;
-import org.json.JSONObject;
 
 @CapacitorPlugin(
     name = "SigmaneyAutoCapture",
@@ -28,31 +27,51 @@ import org.json.JSONObject;
 )
 public class SigmaneyAutoCapturePlugin extends Plugin {
     private static volatile SigmaneyAutoCapturePlugin activeInstance;
+    private static volatile boolean isForeground = false;
 
     @Override
     public void load() {
         super.load();
         activeInstance = this;
+        isForeground = true;
+    }
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        activeInstance = this;
+        isForeground = true;
+        notifyQueueUpdated();
+    }
+
+    @Override
+    protected void handleOnPause() {
+        isForeground = false;
+        super.handleOnPause();
     }
 
     @Override
     protected void handleOnDestroy() {
+        isForeground = false;
         if (activeInstance == this) {
             activeInstance = null;
         }
         super.handleOnDestroy();
     }
 
-    public static boolean dispatchLiveEvent(JSONObject obj) {
+    /**
+     * Уведомляет JS о том, что в нативной очереди появились новые события.
+     * Событие уже гарантированно сохранено в SigmaneyEventQueue, поэтому
+     * даже если WebView в фоне или приостановлен, ничего не потеряется.
+     */
+    public static void notifyQueueUpdated() {
         SigmaneyAutoCapturePlugin inst = activeInstance;
-        if (inst == null || inst.getBridge() == null) return false;
+        if (inst == null || !isForeground || inst.getBridge() == null) return;
         try {
-            JSObject jsObj = JSObject.fromJSONObject(obj);
-            inst.notifyListeners("paymentCaptured", jsObj, true);
-            return true;
-        } catch (Exception e) {
-            return false;
-        }
+            JSObject payload = new JSObject();
+            payload.put("pendingCount", SigmaneyEventQueue.count(inst.getContext()));
+            inst.notifyListeners("paymentQueueUpdated", payload, false);
+        } catch (Exception ignored) {}
     }
 
     private boolean isNotificationAccessGranted() {
@@ -74,6 +93,7 @@ public class SigmaneyAutoCapturePlugin extends Plugin {
 
         JSObject ret = new JSObject();
         ret.put("isNative", true);
+        ret.put("platform", "android");
         ret.put("cameraGranted", cam);
         ret.put("notificationAccessGranted", notif);
         ret.put("smsGranted", sms);

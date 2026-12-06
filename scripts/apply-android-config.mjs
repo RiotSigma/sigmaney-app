@@ -6,6 +6,7 @@ const androidRes = path.join(root, 'android', 'app', 'src', 'main', 'res');
 const androidJava = path.join(root, 'android', 'app', 'src', 'main', 'java', 'app', 'sigmaney', 'finance');
 const manifestPath = path.join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml');
 const buildGradlePath = path.join(root, 'android', 'app', 'build.gradle');
+const includeSms = process.env.SIGMANEY_INCLUDE_SMS !== 'false';
 
 function copyDirRecursive(src, dest) {
   if (!fs.existsSync(src)) return;
@@ -21,7 +22,7 @@ function copyDirRecursive(src, dest) {
   }
 }
 
-// 1. Replace default Capacitor icons with Sigmaney registration-screen Σ₽ gradient icons
+// 1. Replace default Capacitor icons with Sigmaney Σ₽ gradient icons
 if (fs.existsSync(androidRes)) {
   for (const entry of fs.readdirSync(androidRes)) {
     if (entry.startsWith('mipmap-') || entry.startsWith('drawable-')) {
@@ -35,9 +36,8 @@ if (fs.existsSync(androidRes)) {
     }
   }
   copyDirRecursive(path.join(root, 'resources', 'android-icons'), androidRes);
-  console.log('[Sigmaney] Applied registration-screen Σ₽ gradient launcher icons');
+  console.log('[Sigmaney] Applied Σ₽ gradient launcher icons');
 
-  // 1b. Copy strict HTTPS-only network_security_config.xml
   const srcXml = path.join(root, 'resources', 'android-xml');
   if (fs.existsSync(srcXml)) {
     copyDirRecursive(srcXml, path.join(androidRes, 'xml'));
@@ -45,32 +45,35 @@ if (fs.existsSync(androidRes)) {
   }
 }
 
-// 2. Copy native Java classes (MainActivity + Camera WebChromeClient + NotificationListener + SmsReceiver + Plugin)
+// 2. Copy native Java classes
 const srcJava = path.join(root, 'native-android', 'java', 'app', 'sigmaney', 'finance');
 copyDirRecursive(srcJava, androidJava);
 console.log('[Sigmaney] Copied native Android Java classes');
 
-// 3. Patch AndroidManifest.xml (hardened for Google Play Protect while preserving Push + SMS + Camera)
+// 3. Patch AndroidManifest.xml (hardened for Google Play Protect)
 if (fs.existsSync(manifestPath)) {
   let xml = fs.readFileSync(manifestPath, 'utf8');
 
-  // Remove unused READ_SMS if present from older runs
+  // Remove unused READ_SMS if present
   xml = xml.replace(/\s*<uses-permission android:name="android\.permission\.READ_SMS"\s*\/>/g, '');
 
   const permissions = [
     '<uses-permission android:name="android.permission.INTERNET" />',
     '<uses-permission android:name="android.permission.CAMERA" />',
-    '<uses-permission android:name="android.permission.RECEIVE_SMS" />',
-    '<uses-feature android:name="android.hardware.camera" android:required="false" />',
-    '<uses-feature android:name="android.hardware.telephony" android:required="false" />'
+    '<uses-feature android:name="android.hardware.camera" android:required="false" />'
   ];
+  if (includeSms) {
+    permissions.push('<uses-permission android:name="android.permission.RECEIVE_SMS" />');
+    permissions.push('<uses-feature android:name="android.hardware.telephony" android:required="false" />');
+  }
+
   for (const perm of permissions) {
     if (!xml.includes(perm)) {
       xml = xml.replace('</manifest>', `    ${perm}\n</manifest>`);
     }
   }
 
-  // Enforce strict HTTPS & disable cleartext / unencrypted ADB backups
+  // Enforce strict HTTPS & disable cleartext / ADB backups
   xml = xml.replace(/\s*android:usesCleartextTraffic="true"/g, '');
   if (!xml.includes('android:usesCleartextTraffic="false"')) {
     xml = xml.replace('<application', '<application\n        android:usesCleartextTraffic="false"');
@@ -84,7 +87,16 @@ if (fs.existsSync(manifestPath)) {
     xml = xml.replace('<application', '<application\n        android:allowBackup="false"');
   }
 
-  // Standard priority (no priority="999") for SMS_RECEIVED to avoid SMS-hijacker heuristics
+  const smsReceiverBlock = includeSms ? `
+        <receiver
+            android:name=".SigmaneySmsReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>` : '';
+
   const serviceBlock = `
         <service
             android:name=".SigmaneyNotificationListener"
@@ -94,16 +106,7 @@ if (fs.existsSync(manifestPath)) {
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
-        </service>
-
-        <receiver
-            android:name=".SigmaneySmsReceiver"
-            android:exported="true"
-            android:permission="android.permission.BROADCAST_SMS">
-            <intent-filter>
-                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
-            </intent-filter>
-        </receiver>
+        </service>${smsReceiverBlock}
 `;
 
   if (!xml.includes('SigmaneyNotificationListener')) {
@@ -111,14 +114,14 @@ if (fs.existsSync(manifestPath)) {
   }
 
   fs.writeFileSync(manifestPath, xml, 'utf8');
-  console.log('[Sigmaney] Patched hardened AndroidManifest.xml (HTTPS-only, RECEIVE_SMS without READ_SMS/priority=999)');
+  console.log(`[Sigmaney] Patched AndroidManifest.xml (includeSms=${includeSms})`);
 }
 
-// 4. Patch build.gradle versionName / versionCode & persistent release signing config
+// 4. Patch build.gradle versionName / versionCode & persistent Release signing config
 if (fs.existsSync(buildGradlePath)) {
   let gradle = fs.readFileSync(buildGradlePath, 'utf8');
-  gradle = gradle.replace(/versionCode\s+\d+/, 'versionCode 320');
-  gradle = gradle.replace(/versionName\s+"[^"]+"/, 'versionName "3.2.0"');
+  gradle = gradle.replace(/versionCode\s+\d+/, 'versionCode 340');
+  gradle = gradle.replace(/versionName\s+"[^"]+"/, 'versionName "3.4.0"');
 
   if (!gradle.includes('SIGMANEY_KEYSTORE_PATH') && /buildTypes\s*\{\s*release\s*\{/.test(gradle)) {
     const replacement = `signingConfigs {
@@ -128,17 +131,21 @@ if (fs.existsSync(buildGradlePath)) {
                 storePassword System.getenv("SIGMANEY_KEYSTORE_PASS")
                 keyAlias System.getenv("SIGMANEY_KEY_ALIAS")
                 keyPassword System.getenv("SIGMANEY_KEY_PASS")
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
             }
         }
     }
     buildTypes {
         release {
             debuggable false
+            minifyEnabled false
             if (System.getenv("SIGMANEY_KEYSTORE_PATH") != null) {
                 signingConfig signingConfigs.release
             }`;
     gradle = gradle.replace(/buildTypes\s*\{\s*release\s*\{/, replacement);
   }
   fs.writeFileSync(buildGradlePath, gradle, 'utf8');
-  console.log('[Sigmaney] Updated build.gradle to v3.2.0 (versionCode 320, release signing)');
+  console.log('[Sigmaney] Updated build.gradle to v3.3.0 (versionCode 340, Release V1+V2+V3 signing)');
 }
