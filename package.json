@@ -1,13 +1,16 @@
 {
   "name": "sigmaney-app",
-  "version": "3.2.0",
+  "version": "3.4.0",
   "private": true,
   "scripts": {
-    "cap:sync": "npx cap sync android && node scripts/apply-android-config.mjs"
+    "cap:sync": "npx cap sync android && node scripts/apply-android-config.mjs",
+    "cap:sync:ios": "npx cap sync ios && node scripts/apply-ios-config.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^6.1.2",
-    "@capacitor/core": "^6.1.2"
+    "@capacitor/app": "^6.0.1",
+    "@capacitor/core": "^6.1.2",
+    "@capacitor/ios": "^6.1.2"
   },
   "devDependencies": {
     "@capacitor/cli": "^6.1.2"
