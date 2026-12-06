@@ -4,7 +4,6 @@
   "webDir": "www",
   "server": {
     "androidScheme": "https",
-    "iosScheme": "https",
     "hostname": "localhost",
     "allowNavigation": [
       "*.firebaseapp.com",
@@ -17,10 +16,6 @@
   },
   "android": {
     "allowMixedContent": false
-  },
-  "ios": {
-    "contentInset": "automatic",
-    "allowsLinkPreview": false
   },
   "plugins": {
     "CapacitorHttp": {

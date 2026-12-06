@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#1d4ed8" />
-  <title>Sigmaney — Учёт финансов v3.4</title>
+  <title>Sigmaney — Учёт финансов v3.2</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%231d4ed8'/%3E%3Cstop offset='100%25' stop-color='%230ea5e9'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='512' height='512' rx='112' fill='url(%23g)'/%3E%3Ctext x='195' y='345' fill='%23fff' font-family='sans-serif' font-weight='800' font-size='270' text-anchor='middle'%3E%CE%A3%3C/text%3E%3Ctext x='358' y='345' fill='%23fff' font-family='sans-serif' font-weight='800' font-size='168' text-anchor='middle'%3E%E2%82%BD%3C/text%3E%3C/svg%3E" />
   <!-- Firebase Compat SDK (работает в браузере и Android WebView) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -556,9 +556,9 @@
             <button type="button" id="btnGrantCameraQuick" class="btn btn-secondary btn-sm">🔐 Камера</button>
           </div>
           <div class="field">
-            <label for="manualQrInput">Или вставьте строку QR</label>
+            <label for="manualQrInput">Или вставьте строку QR (t=...&amp;s=...&amp;fn=...&amp;i=...&amp;fp=...)</label>
             <div class="row-flex">
-              <input id="manualQrInput" class="input" style="flex:1;" placeholder="Вставьте строку из QR-кода чека" />
+              <input id="manualQrInput" class="input" style="flex:1;" placeholder="t=20261129T1430&s=1500.00&fn=..." />
               <button type="button" id="parseQrStrBtn" class="btn btn-secondary">Разобрать</button>
             </div>
           </div>
@@ -608,10 +608,7 @@
 
         <!-- Multi-Mail Bridge Bulk Import -->
         <div class="card">
-          <div class="card-title">
-            <span>📧 Загрузка чеков со всех почт (GAS)</span>
-            <span id="mailAutoSyncBadge" class="badge badge-ok">Авто: 15 мин</span>
-          </div>
+          <h2 class="card-title">📧 Загрузка чеков со всех почт (GAS)</h2>
           <p class="card-sub">Загружает чеки сразу со всех добавленных почтовых ящиков с единым фильтром дублей.</p>
           <div class="grid-2" style="margin-bottom: 10px;">
             <div class="field" style="margin-bottom:0;">
@@ -756,26 +753,6 @@
         <div class="card">
           <h2 class="card-title">📧 Подключённые почты (GAS-мосты)</h2>
           <p class="card-sub">Можно добавить неограниченное количество почтовых ящиков (Gmail, Яндекс, Mail.ru через GAS).</p>
-          <div class="switch-row" style="margin-bottom:8px;">
-            <div>
-              <strong>Автосинхронизация почты</strong>
-              <div id="mailAutoSyncStatus" style="font-size:12px; color:var(--text-muted);">Проверяет почту при входе, возврате в приложение и по таймеру</div>
-            </div>
-            <label class="switch">
-              <input type="checkbox" id="setMailAutoEnabled" />
-              <span class="slider"></span>
-            </label>
-          </div>
-          <div class="field" style="margin-bottom:12px;">
-            <label for="setMailAutoInterval">Интервал автопроверки почты</label>
-            <select id="setMailAutoInterval" class="select">
-              <option value="5">Каждые 5 минут</option>
-              <option value="15" selected>Каждые 15 минут</option>
-              <option value="30">Каждые 30 минут</option>
-              <option value="60">Каждый час</option>
-              <option value="0">Только при открытии приложения</option>
-            </select>
-          </div>
           <div id="mailBridgesList" class="tx-list" style="margin-bottom: 12px;"></div>
           <form id="addMailBridgeForm">
             <div class="field">
@@ -818,7 +795,7 @@
         <div class="card">
           <div class="card-title">
             <span>☁️ Облако Firebase и резервные копии</span>
-            <span class="badge badge-ok">Схема БД v5</span>
+            <span class="badge badge-ok">Схема БД v3</span>
           </div>
           <p id="syncStatusText" class="card-sub">Данные сохраняются единым снимком с автомиграцией при обновлениях и синхронизируются между устройствами.</p>
           <div class="grid-2" style="margin-bottom: 8px;">
@@ -1015,7 +992,7 @@
         measurementId: "G-X6D4HT9MEJ"
       };
 
-      const SCHEMA_VERSION = 5;
+      const SCHEMA_VERSION = 3;
       const PC_HEARTBEAT_TTL_MS = 5 * 60 * 1000;      // ПК онлайн, если отзывался < 5 мин назад
       const PC_CHECK_INTERVAL_MS = 30 * 60 * 1000;    // Проверка каждые 30 минут для неавторизованных
       const LOGIN_DOMAIN = "@sigmaney.local";
@@ -1068,19 +1045,17 @@
       ];
 
       const SUPPORTED_BANKS = [
-        { id: 'mirpay', name: 'Mir Pay', pkgs: ['ru.nspk.mirpay'], senders: ['mir pay', 'mirpay', 'мир пэй', 'мир пей', 'nspk'] },
-        { id: 'sbpay', name: 'СБПэй', pkgs: ['ru.nspk.sbpay'], senders: ['сбпэй', 'sbpay'] },
-        { id: 'sber', name: 'Сбербанк', pkgs: ['ru.sberbankmobile', 'ru.sberbank.sdbol'], senders: ['900', 'sber', 'сбер'] },
-        { id: 'tbank', name: 'Т-Банк', pkgs: ['com.idamob.tinkoff.android', 'com.tbank.app'], senders: ['t-bank', 'tinkoff', 'т-банк', 'тинькофф'] },
+        { id: 'sber', name: 'Сбербанк', pkgs: ['ru.sberbankmobile'], senders: ['900', 'sber', 'сбер'] },
+        { id: 'tbank', name: 'Т-Банк', pkgs: ['com.idamob.tinkoff.android'], senders: ['t-bank', 'tinkoff', 'т-банк', 'тинькофф'] },
         { id: 'alfa', name: 'Альфа-Банк', pkgs: ['ru.alfabank.mobile.android'], senders: ['alfa', 'альфа'] },
-        { id: 'vtb', name: 'ВТБ', pkgs: ['ru.vtb24.mobilebanking.android', 'ru.vtb.mobilebanking.android'], senders: ['vtb', 'втб', '1000'] },
+        { id: 'vtb', name: 'ВТБ', pkgs: ['ru.vtb24.mobilebanking.android'], senders: ['vtb', 'втб', '1000'] },
         { id: 'ozon', name: 'Озон Банк', pkgs: ['ru.ozon.fintech.finance'], senders: ['ozon', 'озон'] },
-        { id: 'yandex', name: 'Яндекс Пэй', pkgs: ['com.yandex.bank', 'ru.yandex.bank'], senders: ['yandex', 'яндекс'] },
+        { id: 'yandex', name: 'Яндекс Пэй', pkgs: ['com.yandex.bank'], senders: ['yandex', 'яндекс'] },
         { id: 'raif', name: 'Райффайзен', pkgs: ['ru.raiffeisennews'], senders: ['raiffeisen', 'райффайзен'] },
         { id: 'gpb', name: 'Газпромбанк', pkgs: ['ru.gazprombank.android.mobilebank.app'], senders: ['gpb', 'газпромбанк'] },
         { id: 'sovcom', name: 'Совкомбанк', pkgs: ['ru.sovcomcard.halva.v1'], senders: ['sovcom', 'халва', 'совкомбанк'] },
-        { id: 'mts', name: 'МТС Банк', pkgs: ['ru.mts.bank', 'ru.mts.money'], senders: ['mts', 'мтс банк', 'мтс деньги'] },
-        { id: 'pochta', name: 'Почта Банк', pkgs: ['ru.letobank.Prometheus', 'ru.pochtabank.dbo'], senders: ['pochta', 'почта банк'] }
+        { id: 'mts', name: 'МТС Банк', pkgs: ['ru.mts.bank'], senders: ['mts', 'мтс банк'] },
+        { id: 'pochta', name: 'Почта Банк', pkgs: ['ru.letobank.Prometheus'], senders: ['pochta', 'почта банк'] }
       ];
 
       /* =====================================================================
@@ -1095,10 +1070,6 @@
             smsEnabled: true,
             defaultAccountId: '',
             banks: SUPPORTED_BANKS.map(b => b.id)
-          },
-          mailAutoSync: {
-            enabled: true,
-            intervalMin: 15
           }
         };
       }
@@ -1113,7 +1084,6 @@
         mailBridges: [],
         catDb: { 1: {}, 2: {}, 3: {} },
         guideDone: {},
-        guideOpenSteps: {},
         settings: defaultSettings(),
         updatedAt: 0,
         activeTab: 'home',
@@ -1243,7 +1213,6 @@
           Storage.set(`sigmaney_pre_migration_v${oldVer}_${uid}`, { backedUpAt: Date.now(), data: raw });
         }
         const rawAc = raw.settings && raw.settings.autoCapture ? raw.settings.autoCapture : {};
-        const rawMailAuto = raw.settings && raw.settings.mailAutoSync ? raw.settings.mailAutoSync : {};
         return {
           schemaVersion: SCHEMA_VERSION,
           transactions: Array.isArray(raw.transactions) ? raw.transactions.map(tx => ({
@@ -1271,19 +1240,7 @@
               pushEnabled: rawAc.pushEnabled !== undefined ? !!rawAc.pushEnabled : true,
               smsEnabled: rawAc.smsEnabled !== undefined ? !!rawAc.smsEnabled : true,
               defaultAccountId: rawAc.defaultAccountId || '',
-              banks: (() => {
-                if (!Array.isArray(rawAc.banks)) return def.autoCapture.banks;
-                const merged = [...rawAc.banks];
-                if (oldVer < 4) {
-                  if (!merged.includes('mirpay')) merged.unshift('mirpay');
-                  if (!merged.includes('sbpay')) merged.push('sbpay');
-                }
-                return merged;
-              })()
-            },
-            mailAutoSync: {
-              enabled: rawMailAuto.enabled !== undefined ? !!rawMailAuto.enabled : true,
-              intervalMin: rawMailAuto.intervalMin !== undefined ? Number(rawMailAuto.intervalMin) : 15
+              banks: Array.isArray(rawAc.banks) ? rawAc.banks : def.autoCapture.banks
             }
           },
           updatedAt: Number(raw.updatedAt) || Date.now()
@@ -1498,96 +1455,38 @@
       }
 
       function parseBankPaymentText(rawText, channel, sender, pkg, timestampMs) {
-        const text = String(rawText || '')
-          .replace(/[\u00A0\u202F\u2009]/g, ' ')
-          .replace(/[−–—]/g, '-')
-          .replace(/\s+/g, ' ')
-          .trim();
+        const text = String(rawText || '').replace(/\s+/g, ' ').trim();
         if (!text) return null;
         const low = text.toLowerCase();
 
-        if (/(код\s*(подтвержден|доступа|входа|операц)|никому не сообщайте|одноразовый пароль|\botp\b|отказ|отклонен|недостаточно средств|отмена покупки|не прошла|ошибка оплаты)/i.test(low)) {
+        if (/(код\s*(подтвержден|доступа|входа)|никому не сообщайте|одноразовый пароль|\botp\b|отказ|недостаточно средств|отмена покупки)/i.test(low)) {
           return null;
         }
-
-        const bankId = detectBankId(pkg, sender, text);
-        const isKnownBank = bankId !== 'other';
-
-        // Убираем хвост с остатком/балансом для точного извлечения суммы операции
-        const primaryPart = text.split(/(?:доступно|баланс|остаток|на сч[её]те)\s*[:\-]?/i)[0].trim() || text;
-        const primaryLow = primaryPart.toLowerCase();
-
-        // Валютный паттерн без \b (в JS \b не работает с кириллицей и символом ₽!)
-        const curRx = /(?:^|[\s.,;:!?•\-()])([+-]?\s*(?:\d{1,3}(?:\s\d{3})+|\d+)(?:[.,](\d{1,2}))?)\s*(?:₽|руб\.?|р\.?|rub)(?=$|[\s.,;:!?•\-()\/]|[^A-Za-zА-Яа-яЁё0-9])/i;
-        let m = primaryPart.match(curRx);
-        let rawAmountStr = '';
-        let hasMinusSign = false;
-        let hasPlusSign = false;
-
-        if (m) {
-          rawAmountStr = m[1].trim();
-          hasMinusSign = rawAmountStr.startsWith('-');
-          hasPlusSign = rawAmountStr.startsWith('+');
-        } else {
-          // Фоллбэк: сумма сразу после ключевого слова (пропуская номера карт вида *4821 / MIR-1234)
-          const cleanedForNum = primaryPart
-            .replace(/(?:карта|mir|visa|mc|mastercard|••••|\*\*\*\*)\s*[\*•\-]?\s*\d{4}/ig, ' ')
-            .replace(/\b\d{1,2}:\d{2}\b/g, ' ');
-          const m2 = cleanedForNum.match(/(?:покупка|оплата|списание|списано|оплачено|плат[её]ж|зачисление|пополнение|сумма|успешно)[^0-9]{0,16}(\d{1,3}(?:\s\d{3})*|\d+)(?:[.,](\d{1,2}))?/i);
-          if (m2) {
-            rawAmountStr = m2[1] + (m2[2] ? '.' + m2[2] : '');
-          }
-        }
-
-        if (!rawAmountStr) return null;
-        const normalizedAmt = rawAmountStr.replace(/^[+-]\s*/, '').replace(/\s+/g, '').replace(',', '.');
-        const amount = parseFloat(normalizedAmt);
-        if (!amount || amount <= 0 || amount > 50000000) return null;
-
-        const isIncome = (hasPlusSign || /(зачисление|пополнение|перевод от|зарплат|кэшбэк|возврат|поступление)/i.test(primaryLow))
-          && !hasMinusSign
-          && !/(покупка|оплата|списание|списано|оплачено)/i.test(primaryLow);
-
-        const isExpense = hasMinusSign
-          || /(покупка|оплата|списание|выдача|плат[её]ж|списано|оплачено|потрачено|оплата прошла|транзакция|операция|успешно|карта\s*[\*•]?\d{4}|mir[\s\-•*]*\d{4}|visa[\s\-•*]*\d{4})/i.test(primaryLow)
-          || (isKnownBank && Boolean(m) && !isIncome);
-
+        const isIncome = /(зачисление|пополнение|перевод от|зарплат|кэшбэк|возврат)/i.test(low) && !/(покупка|оплата|списание)/i.test(low);
+        const isExpense = /(покупка|оплата|списание|выдача|платёж|платеж|списано|оплачено|карта\s*\*?\d{4})/i.test(low);
         if (!isExpense && !isIncome) return null;
 
-        let store = '';
-        const cleanCand = (s) => String(s || '')
-          .replace(/^\s*[.,;:•\-]+\s*/, '')
-          .replace(/\s*[.,;:•\-]+\s*$/, '')
-          .replace(/\b(?:карта|mir|visa|mc|mastercard)\s*[\*•\-]?\s*\d{4}\b/ig, '')
-          .replace(/\b(?:оплата прошла|оплата|покупка|успешно|списание|списано|оплачено|mir pay|мир пэй|сбербанк|т-банк|тинькофф|альфа-банк|втб|озон банк|яндекс пэй)\b/ig, '')
-          .replace(/\s+/g, ' ')
-          .trim();
+        let m = text.match(/(?:на сумму|сумма|покупка|оплата|списание|списано|−|-)?\s*(\d{1,3}(?:[\s\u00A0]\d{3})+|\d+)(?:[.,](\d{1,2}))?\s*(?:₽|руб\.?|р\.?|rub)\b/i);
+        if (!m) m = text.match(/(?:покупка|оплата|списание)[^0-9]{0,20}(\d{1,3}(?:[\s\u00A0]\d{3})*|\d+)(?:[.,](\d{1,2}))?/i);
+        if (!m) return null;
 
+        const amount = parseFloat(m[1].replace(/[\s\u00A0]/g, '') + (m[2] ? '.' + m[2] : ''));
+        if (!amount || amount <= 0) return null;
+
+        let store = '';
         const patterns = [
-          // "540 ₽ • PYATEROCHKA" / "540 ₽. PYATEROCHKA" / "320р КОФЕЙНЯ"
-          /(?:₽|руб\.?|р\.?|rub)\s*[.\-•,:]?\s+([A-Za-zА-Яа-яЁё0-9&"'\-\s]{2,40}?)(?:\.|,|•|$|\s+доступно|\s+баланс|\s+остаток|\s+карта)/i,
-          // "в Пятёрочка" / "магазин Магнит"
-          /(?:\sв|магазин|получатель|место)\s+([A-Za-zА-Яа-яЁё0-9&"'\-\s]{2,36}?)(?:\.|,|•|$|\s+доступно|\s+баланс|\s+остаток)/i,
-          // "PYATEROCHKA • 540 ₽" / "Пятёрочка -540 ₽"
-          /^([A-Za-zА-Яа-яЁё0-9&"'\-\s]{2,36}?)\s*[.\-•,:]?\s*[+-]?\s*\d[\d\s.,]*\s*(?:₽|руб\.?|р\.?|rub)/i
+          /(?:₽|руб\.?|р\.?|rub)\s*[\.\-•,]\s*([A-Za-zА-Яа-яЁё0-9&"'\-\s]{2,36}?)(?:\.\s*(?:доступно|баланс|остаток)|$|,|\s+доступно|\s+баланс)/i,
+          /(?:в|магазин|получатель|место)\s+([A-Za-zА-Яа-яЁё0-9&"'\-\s]{2,34}?)(?:\.|,|$|\s+доступно|\s+баланс)/i,
+          /карта\s*\*?\d{4}[^0-9A-Za-zА-Яа-яЁё]{0,6}\d[\d\s.,]*(?:₽|руб\.?|р\.?|rub)?\s*[\.\-•,]?\s*([A-Za-zА-Яа-яЁё0-9&"'\-\s]{2,34}?)(?:\.|,|$|\s+доступно|\s+баланс)/i
         ];
         for (const rx of patterns) {
-          const mm = primaryPart.match(rx);
+          const mm = text.match(rx);
           if (mm && mm[1]) {
-            const cand = cleanCand(mm[1]);
-            if (cand.length >= 2 && !/^(доступно|баланс|остаток|карта|сч[её]т|чек|операция|транзакция|\d+)$/i.test(cand)) {
-              store = cand;
-              break;
-            }
+            const cand = mm[1].trim();
+            if (cand.length >= 2 && !/^(доступно|баланс|остаток|карта|счёт|счет)/i.test(cand)) { store = cand; break; }
           }
         }
-        // Если магазин не нашли в тексте, проверяем sender/title (в Т-Банк/Mir Pay часто название магазина в заголовке)
-        if (!store && sender) {
-          const sCand = cleanCand(sender);
-          if (sCand.length >= 2 && !/^(900|1000|\d+|доступно|баланс|карта|уведомление)$/i.test(sCand)) {
-            store = sCand;
-          }
-        }
+        const bankId = detectBankId(pkg, sender, text);
         const bankObj = SUPPORTED_BANKS.find(b => b.id === bankId);
         if (!store) store = bankObj ? `Покупка (${bankObj.name})` : 'Покупка по карте';
 
@@ -1663,71 +1562,18 @@
         }
       }
 
-      let isDrainingQueue = false;
-      async function safeDrainNativeEvents() {
-        if (isDrainingQueue || !state.uid) return;
-        isDrainingQueue = true;
-        try { await drainNativeEvents(); }
-        finally { isDrainingQueue = false; }
-      }
-
-      function handleSigmaneyDeepLink(rawUrl) {
-        if (!rawUrl || !state.uid) return;
-        try {
-          const u = new URL(String(rawUrl));
-          const amount = parseFloat(String(u.searchParams.get('amount') || u.searchParams.get('sum') || '0').replace(',', '.'));
-          if (!amount || amount <= 0) return;
-          const store = (u.searchParams.get('store') || u.searchParams.get('merchant') || 'Оплата Apple Pay').trim();
-          const source = u.searchParams.get('source') || 'push';
-          const ac = state.settings.autoCapture || {};
-          const res = addTransaction({
-            type: 'expense',
-            amount: Math.round(amount * 100) / 100,
-            store,
-            category: detectCategory(store),
-            date: todayISO(),
-            source: source === 'sms' ? 'sms' : 'push',
-            accountId: ac.defaultAccountId || ''
-          });
-          if (res.added) {
-            renderAll();
-            showToast(`💳 ${res.tx.store}: −${formatMoney(res.tx.amount)}`);
-          }
-        } catch (e) {}
-      }
-      window.handleSigmaneyDeepLink = handleSigmaneyDeepLink;
-
       function setupNativeLiveListener() {
         const plugin = getNativePlugin();
-        if (plugin?.addListener) {
-          try {
-            plugin.addListener('paymentQueueUpdated', () => {
-              safeDrainNativeEvents();
-            });
-            plugin.addListener('paymentCaptured', (ev) => {
-              if (!state.uid) return;
-              const out = ingestBankEvent(ev);
-              if (out.status === 'added') {
-                renderAll();
-                showToast(`💳 ${out.tx.store}: −${formatMoney(out.tx.amount)}`);
-              }
-            });
-          } catch (e) {}
-        }
-        // iOS / Android Capacitor App URL open & resume listeners
+        if (!plugin?.addListener) return;
         try {
-          const CapApp = window.Capacitor?.Plugins?.App;
-          if (CapApp?.addListener) {
-            CapApp.addListener('appUrlOpen', (data) => {
-              if (data?.url) handleSigmaneyDeepLink(data.url);
-            });
-            CapApp.addListener('appStateChange', (st) => {
-              if (st?.isActive && state.uid) {
-                refreshNativeStatus().then(() => safeDrainNativeEvents());
-                maybeRunAutoMailSync(false);
-              }
-            });
-          }
+          plugin.addListener('paymentCaptured', (ev) => {
+            if (!state.uid) return;
+            const out = ingestBankEvent(ev);
+            if (out.status === 'added') {
+              renderAll();
+              showToast(`💳 ${out.tx.store}: −${formatMoney(out.tx.amount)}`);
+            }
+          });
         } catch (e) {}
       }
 
@@ -1848,141 +1694,66 @@
       /* =====================================================================
          10. MULTI-MAIL SYNC (UNLIMITED GAS BRIDGES)
          ===================================================================== */
-      let isMailSyncRunning = false;
-      let lastAutoMailSyncAt = 0;
-      let mailAutoSyncTimer = null;
-
-      function updateMailAutoSyncUi() {
-        const cfg = state.settings.mailAutoSync || { enabled: true, intervalMin: 15 };
-        const badge = document.getElementById('mailAutoSyncBadge');
-        const statusEl = document.getElementById('mailAutoSyncStatus');
-        const chk = document.getElementById('setMailAutoEnabled');
-        const sel = document.getElementById('setMailAutoInterval');
-        if (chk) chk.checked = !!cfg.enabled;
-        if (sel) sel.value = String(cfg.intervalMin ?? 15);
-        if (badge) {
-          if (!state.mailBridges.length) {
-            badge.textContent = 'Почта не добавлена';
-            badge.className = 'badge';
-          } else if (cfg.enabled) {
-            badge.textContent = cfg.intervalMin > 0 ? `Авто: ${cfg.intervalMin} мин` : 'Авто: при входе';
-            badge.className = 'badge badge-ok';
-          } else {
-            badge.textContent = 'Авто: выкл';
-            badge.className = 'badge badge-warn';
-          }
-        }
-        if (statusEl) {
-          if (lastAutoMailSyncAt > 0) {
-            statusEl.textContent = `Последняя автопроверка: ${new Date(lastAutoMailSyncAt).toLocaleTimeString('ru-RU')}`;
-          } else {
-            statusEl.textContent = 'Проверяет почту при входе, возврате в приложение и по таймеру';
-          }
-        }
-      }
-
-      async function syncAllMailBridges(period, limit, { silent = false } = {}) {
-        if (isMailSyncRunning) return { totalAdded: 0, totalDups: 0 };
+      async function syncAllMailBridges(period, limit) {
         const logEl = document.getElementById('mailSyncLog');
         if (!state.mailBridges.length) {
-          if (!silent && logEl) {
-            logEl.textContent = 'Нет подключённых почт. Добавьте хотя бы одну в «Настройки → Подключённые почты».';
-            logEl.classList.remove('hidden');
-          }
-          return { totalAdded: 0, totalDups: 0 };
-        }
-        isMailSyncRunning = true;
-        if (!silent && logEl) {
-          logEl.textContent = `Загрузка чеков с ${state.mailBridges.length} почт(ы)...`;
+          logEl.textContent = 'Нет подключённых почт. Добавьте хотя бы одну в «Настройки → Подключённые почты».';
           logEl.classList.remove('hidden');
+          return;
         }
+        logEl.textContent = `Загрузка чеков с ${state.mailBridges.length} почт(ы)...`;
+        logEl.classList.remove('hidden');
 
         let totalAdded = 0, totalDups = 0;
         const lines = [];
 
-        try {
-          for (const mb of state.mailBridges) {
-            try {
-              const sep = mb.url.includes('?') ? '&' : '?';
-              const fullUrl = `${mb.url}${sep}token=${encodeURIComponent(mb.token)}&period=${encodeURIComponent(period)}&limit=${encodeURIComponent(limit)}&_ts=${Date.now()}`;
-              const data = await httpGetJson(fullUrl);
-              if (!data || data.ok === false) throw new Error(data?.error || 'Ошибка моста');
-              let added = 0, dups = 0;
-              for (const r of (data.receipts || [])) {
-                const rDate = parseFlexibleDate(r.date || r.isoDate);
-                const rStore = r.store || 'Чек из почты';
-                const rItems = Array.isArray(r.items) && r.items.length ? r.items : null;
-                if (rItems && rItems.length > 1) {
-                  const grouped = {};
-                  rItems.forEach(it => {
-                    const cat = it.category || detectCategory((it.name || '') + ' ' + rStore);
-                    if (!grouped[cat]) grouped[cat] = { amount: 0, items: [] };
-                    grouped[cat].amount += Number(it.amount) || 0;
-                    grouped[cat].items.push({ name: it.name || 'Позиция', amount: Number(it.amount) || 0 });
-                  });
-                  const cats = Object.keys(grouped);
-                  cats.forEach((cat, idx) => {
-                    const res = addTransaction({
-                      type: 'expense', amount: Number(grouped[cat].amount.toFixed(2)),
-                      store: cats.length > 1 ? `${rStore} (${cat})` : rStore,
-                      category: cat, date: rDate, source: 'mail',
-                      fn: r.fn ? `${r.fn}_${idx}` : '', fd: r.fd || '', fp: r.fp || '', items: grouped[cat].items
-                    });
-                    if (res.added) added++; else if (res.reason === 'duplicate') dups++;
-                  });
-                } else {
+        for (const mb of state.mailBridges) {
+          try {
+            const sep = mb.url.includes('?') ? '&' : '?';
+            const fullUrl = `${mb.url}${sep}token=${encodeURIComponent(mb.token)}&period=${encodeURIComponent(period)}&limit=${encodeURIComponent(limit)}&_ts=${Date.now()}`;
+            const data = await httpGetJson(fullUrl);
+            if (!data || data.ok === false) throw new Error(data?.error || 'Ошибка моста');
+            let added = 0, dups = 0;
+            for (const r of (data.receipts || [])) {
+              const rDate = parseFlexibleDate(r.date || r.isoDate);
+              const rStore = r.store || 'Чек из почты';
+              const rItems = Array.isArray(r.items) && r.items.length ? r.items : null;
+              if (rItems && rItems.length > 1) {
+                const grouped = {};
+                rItems.forEach(it => {
+                  const cat = it.category || detectCategory((it.name || '') + ' ' + rStore);
+                  if (!grouped[cat]) grouped[cat] = { amount: 0, items: [] };
+                  grouped[cat].amount += Number(it.amount) || 0;
+                  grouped[cat].items.push({ name: it.name || 'Позиция', amount: Number(it.amount) || 0 });
+                });
+                const cats = Object.keys(grouped);
+                cats.forEach((cat, idx) => {
                   const res = addTransaction({
-                    type: 'expense', amount: Number(r.amount) || (rItems ? Number(rItems[0].amount) : 0),
-                    store: rStore, category: r.category || detectCategory(rStore),
-                    date: rDate, source: 'mail', fn: r.fn || '', fd: r.fd || '', fp: r.fp || '', items: rItems || []
+                    type: 'expense', amount: Number(grouped[cat].amount.toFixed(2)),
+                    store: cats.length > 1 ? `${rStore} (${cat})` : rStore,
+                    category: cat, date: rDate, source: 'mail',
+                    fn: r.fn ? `${r.fn}_${idx}` : '', fd: r.fd || '', fp: r.fp || '', items: grouped[cat].items
                   });
                   if (res.added) added++; else if (res.reason === 'duplicate') dups++;
-                }
+                });
+              } else {
+                const res = addTransaction({
+                  type: 'expense', amount: Number(r.amount) || (rItems ? Number(rItems[0].amount) : 0),
+                  store: rStore, category: r.category || detectCategory(rStore),
+                  date: rDate, source: 'mail', fn: r.fn || '', fd: r.fd || '', fp: r.fp || '', items: rItems || []
+                });
+                if (res.added) added++; else if (res.reason === 'duplicate') dups++;
               }
-              totalAdded += added; totalDups += dups;
-              lines.push(`✅ ${mb.label}: +${added} новых, дублей: ${dups}`);
-            } catch (err) {
-              lines.push(`❌ ${mb.label}: ${err.message}`);
             }
+            totalAdded += added; totalDups += dups;
+            lines.push(`✅ ${mb.label}: +${added} новых, дублей: ${dups}`);
+          } catch (err) {
+            lines.push(`❌ ${mb.label}: ${err.message}`);
           }
-          lastAutoMailSyncAt = Date.now();
-          renderAll();
-          if (logEl && (!silent || totalAdded > 0)) {
-            const prefix = silent ? `[Авто ${new Date().toLocaleTimeString('ru-RU')}]\n` : '';
-            logEl.textContent = prefix + lines.join('\n') + `\n\nИтого добавлено: ${totalAdded} | Дублей: ${totalDups}`;
-            logEl.classList.remove('hidden');
-          }
-          if (!silent) {
-            showToast(`Загружено новых чеков: ${totalAdded}`);
-          } else if (totalAdded > 0) {
-            showToast(`📧 Почта: автоматически добавлено чеков (${totalAdded})`);
-          }
-          return { totalAdded, totalDups };
-        } finally {
-          isMailSyncRunning = false;
-          updateMailAutoSyncUi();
         }
-      }
-
-      function maybeRunAutoMailSync(force = false) {
-        if (!state.uid || !state.mailBridges.length || isMailSyncRunning) return;
-        const cfg = state.settings.mailAutoSync || { enabled: true, intervalMin: 15 };
-        if (!cfg.enabled) return;
-        const minGapMs = force ? 60 * 1000 : Math.max(2, Number(cfg.intervalMin) || 15) * 60 * 1000;
-        if (!force && cfg.intervalMin === 0) return;
-        if (lastAutoMailSyncAt > 0 && (Date.now() - lastAutoMailSyncAt) < minGapMs) return;
-        syncAllMailBridges('week', '60', { silent: true });
-      }
-
-      function startMailAutoSyncScheduler() {
-        stopMailAutoSyncScheduler();
-        mailAutoSyncTimer = setInterval(() => {
-          if (!document.hidden && state.uid) maybeRunAutoMailSync(false);
-        }, 60 * 1000);
-      }
-
-      function stopMailAutoSyncScheduler() {
-        if (mailAutoSyncTimer) { clearInterval(mailAutoSyncTimer); mailAutoSyncTimer = null; }
+        renderAll();
+        logEl.textContent = lines.join('\n') + `\n\nИтого добавлено: ${totalAdded} | Дублей: ${totalDups}`;
+        showToast(`Загружено новых чеков: ${totalAdded}`);
       }
 
       /* =====================================================================
@@ -2365,7 +2136,7 @@
           title: 'Облачный аккаунт, ПК-сервер и синхронизация Firebase',
           body: `
             <ol>
-              <li><strong>Первый вход и регистрация:</strong> возможны, когда запущен скрипт «пульса» на ПК Егора (индикатор 🟢 на экране входа).</li>
+              <li><strong>Первый вход и регистрация:</strong> возможны, когда запущен скрипт «пульса» на вашем ПК (индикатор 🟢 на экране входа).</li>
               <li><strong>Постоянная сессия:</strong> после входа сессия сохраняется на телефоне навсегда — включённый ПК больше не нужен.</li>
               <li><strong>Синхронизация:</strong> вся база (чеки, счета, категории, почты, фильтры) автоматически сохраняется в Firebase. При входе с другого устройства появится окно выбора — загрузить облачную версию или отправить локальную.</li>
             </ol>
@@ -2532,7 +2303,7 @@
           "    all: ''",
           '  };',
           "  const dateClause = periodMap[period] !== undefined ? periodMap[period] : 'newer_than:31d';",
-          '  const baseQuery = \'("кассовый чек" OR "электронный чек" OR "чек" OR "списание" OR "оплата" OR "покупка" OR "квитанция" OR "фн" OR "фд" OR "фпд" OR "офд" OR "ofd" OR "platformaofd" OR "taxcom" OR "1-ofd" OR "kontur" OR "sbis" OR "ozon" OR "wildberries" OR "yandex")\';',
+          '  const baseQuery = \'("кассовый чек" OR "электронный чек" OR "чек" OR "фн" OR "фд" OR "фпд" OR "офд" OR "ofd" OR "platformaofd" OR "taxcom" OR "1-ofd" OR "kontur" OR "sbis" OR "ozon" OR "wildberries" OR "yandex")\';',
           "  const query = (baseQuery + ' ' + dateClause).trim();",
           '  const threads = GmailApp.search(query, 0, Math.min(limit, 150));',
           '  const receipts = [];',
@@ -2573,7 +2344,7 @@
           '',
           '  const amount = extractTotalAmount(fullText);',
           '  if (!amount || amount <= 0) return null;',
-          '  const hasReceiptSign = Boolean(fn || fd || fp || /(кассовый чек|электронный чек|чек|квитанц|приход|итог|офд|ofd|к оплате|списание|списано|оплачено|покупка|оплата заказа)/i.test(low));',
+          '  const hasReceiptSign = Boolean(fn || fd || fp || /(кассовый чек|электронный чек|приход|итог|офд|ofd|к оплате)/i.test(low));',
           '  if (!hasReceiptSign) return null;',
           '',
           '  const store = extractStoreName(fullText, from, subject);',
@@ -2592,16 +2363,13 @@
           '}',
           '',
           'function extractTotalAmount(text) {',
-          '  const cleanText = String(text || \'\')',
-          '    .replace(/(?:по\\s+карте|карта|mir|visa|mc|mastercard|••••|\\*\\*\\*\\*)\\s*[\\*•\\-]?\\s*\\d{4}/ig, \' \')',
-          '    .replace(/\\b\\d{1,2}:\\d{2}\\b/g, \' \');',
           '  const patterns = [',
-          '    /(?:итого?\\s*(?:к\\s*оплате)?|всего|к\\s*оплате|безналичными|сумма\\s*чека|оплачено|списано|списание|покупка)[^0-9]{0,25}(\\d{1,3}(?:[\\s\\u00A0]\\d{3})*|\\d+)(?:[.,](\\d{1,2}))?\\s*(?:₽|руб\\.?|р\\.?|rub)(?=$|[\\s.,;:!?)]|[^A-Za-zА-Яа-яЁё0-9])/i,',
-          '    /(?:итого?\\s*(?:к\\s*оплате)?|всего|к\\s*оплате|безналичными|сумма\\s*чека|оплачено|списано|списание|покупка)[^0-9]{0,20}(\\d{1,3}(?:[\\s\\u00A0]\\d{3})*|\\d+)(?:[.,](\\d{2}))?/i,',
-          '    /(\\d{1,3}(?:[\\s\\u00A0]\\d{3})+|\\d+)(?:[.,](\\d{1,2}))?\\s*(?:₽|руб\\.?|р\\.?|rub)(?=$|[\\s.,;:!?)]|[^A-Za-zА-Яа-яЁё0-9])/i',
+          '    /(?:итого?\\s*(?:к\\s*оплате)?|всего|к\\s*оплате|безналичными|сумма\\s*чека|оплачено)[^0-9]{0,20}(\\d{1,3}(?:[\\s\\u00A0]\\d{3})*|\\d+)(?:[.,](\\d{2}))?/i,',
+          '    /(?:сумма|итог)[^0-9]{0,15}(\\d{1,3}(?:[\\s\\u00A0]\\d{3})*|\\d+)(?:[.,](\\d{1,2}))?\\s*(?:₽|руб|р\\.?|rub)/i,',
+          '    /(\\d{1,3}(?:[\\s\\u00A0]\\d{3})+|\\d+)[.,](\\d{2})\\s*(?:₽|руб\\.?|р\\.?|rub)/i',
           '  ];',
           '  for (let i = 0; i < patterns.length; i++) {',
-          '    const m = cleanText.match(patterns[i]);',
+          '    const m = text.match(patterns[i]);',
           '    if (m && m[1]) {',
           "      const num = parseFloat(m[1].replace(/[\\s\\u00A0]/g, '') + (m[2] ? '.' + m[2] : ''));",
           '      if (num > 0 && num < 5000000) return Math.round(num * 100) / 100;',
@@ -2712,7 +2480,7 @@
                 </div>
                 <span style="color:var(--text-muted); font-size:12px;">▾</span>
               </div>
-              <div class="guide-step-body ${state.guideOpenSteps[s.id] ? '' : 'hidden'}" id="guide-body-${s.id}">
+              <div class="guide-step-body ${idx === 0 ? '' : 'hidden'}" id="guide-body-${s.id}">
                 ${s.body}
                 <div style="margin-top:10px; display:flex; justify-content:flex-end;">
                   <button type="button" class="btn ${isDone ? 'btn-secondary' : 'btn-success'} btn-sm" data-mark-step="${s.id}">
@@ -2821,7 +2589,6 @@
         document.getElementById('setSmsEnabled').checked = !!state.settings.autoCapture?.smsEnabled;
         renderBankChips();
         updateNativeBadges();
-        updateMailAutoSyncUi();
         renderGuide();
 
         if (state.activeTab === 'charts') requestAnimationFrame(() => { renderOfflineBarChart(); renderOfflineDonutChart(); });
@@ -3054,13 +2821,8 @@
           // Guide accordion & checklist & permission buttons
           const stepHead = e.target.closest('[data-toggle-step]');
           if (stepHead) {
-            const sid = stepHead.getAttribute('data-toggle-step');
-            const body = document.getElementById('guide-body-' + sid);
-            if (body) {
-              const willOpen = body.classList.contains('hidden');
-              body.classList.toggle('hidden', !willOpen);
-              state.guideOpenSteps[sid] = willOpen;
-            }
+            const body = document.getElementById('guide-body-' + stepHead.getAttribute('data-toggle-step'));
+            if (body) body.classList.toggle('hidden');
             return;
           }
           const markBtn = e.target.closest('[data-mark-step]');
@@ -3178,25 +2940,10 @@
         document.getElementById('setAutoAccount').addEventListener('change', (e) => {
           state.settings.autoCapture.defaultAccountId = e.target.value; persistData();
         });
-        document.getElementById('setMailAutoEnabled').addEventListener('change', (e) => {
-          if (!state.settings.mailAutoSync) state.settings.mailAutoSync = { enabled: true, intervalMin: 15 };
-          state.settings.mailAutoSync.enabled = e.target.checked;
-          persistData();
-          updateMailAutoSyncUi();
-          if (e.target.checked) maybeRunAutoMailSync(true);
-        });
-        document.getElementById('setMailAutoInterval').addEventListener('change', (e) => {
-          if (!state.settings.mailAutoSync) state.settings.mailAutoSync = { enabled: true, intervalMin: 15 };
-          state.settings.mailAutoSync.intervalMin = Number(e.target.value);
-          persistData();
-          updateMailAutoSyncUi();
-        });
 
         document.getElementById('btnOpenCaptureTester').addEventListener('click', () => {
           const presets = [
-            { label: 'Mir Pay Push', ch: 'push', sender: 'Mir Pay', body: 'Оплата прошла. 540 ₽ • PYATEROCHKA' },
             { label: 'Т-Банк Push', ch: 'push', sender: 'Т-Банк', body: 'Покупка, карта *4821. 540 ₽. PYATEROCHKA. Доступно 14 200 ₽' },
-            { label: 'Т-Банк (−₽)', ch: 'push', sender: '−690 ₽', body: 'ВкусВилл. Карта *4821. Доступно 11 500 ₽' },
             { label: 'Сбер 900 СМС', ch: 'sms', sender: '900', body: 'MIR-1234 15:20 Покупка 320р КОФЕЙНЯ Баланс: 8450р' },
             { label: 'Альфа Push', ch: 'push', sender: 'Альфа-Банк', body: 'Оплата 1 290,50 ₽. АПТЕКА ГОРЗДРАВ. Карта *7788' },
             { label: 'ВТБ СМС', ch: 'sms', sender: 'VTB', body: 'Карта *9012. Оплата 890 RUB. YANDEX GO. Доступно 22000 RUB' }
@@ -3245,8 +2992,7 @@
           persistData();
           document.getElementById('addMailBridgeForm').reset();
           renderAll();
-          showToast('Почта добавлена — запускаю синхронизацию...');
-          maybeRunAutoMailSync(true);
+          showToast('Почта добавлена');
         });
         document.getElementById('fetchMailBtn').addEventListener('click', () => syncAllMailBridges(document.getElementById('mailPeriodSelect').value, document.getElementById('mailLimitSelect').value));
         document.getElementById('goMailSettingsBtn').addEventListener('click', () => switchTab('settings'));
@@ -3327,14 +3073,7 @@
 
         document.addEventListener('visibilitychange', () => {
           if (!document.hidden && state.uid) {
-            refreshNativeStatus().then(() => safeDrainNativeEvents());
-            maybeRunAutoMailSync(false);
-          }
-        });
-        window.addEventListener('focus', () => {
-          if (state.uid) {
-            refreshNativeStatus().then(() => safeDrainNativeEvents());
-            maybeRunAutoMailSync(false);
+            refreshNativeStatus().then(() => drainNativeEvents());
           }
         });
       }
@@ -3365,11 +3104,8 @@
             renderAll();
             await checkCloudSyncOnLogin();
             renderAll();
-            refreshNativeStatus().then(() => safeDrainNativeEvents());
-            startMailAutoSyncScheduler();
-            maybeRunAutoMailSync(true);
+            refreshNativeStatus().then(() => drainNativeEvents());
           } else {
-            stopMailAutoSyncScheduler();
             state.uid = null;
             document.getElementById('appShell').classList.add('hidden');
             document.getElementById('authScreen').classList.remove('hidden');

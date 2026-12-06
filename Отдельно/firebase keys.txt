@@ -1,0 +1,14 @@
+apiKey: "AIzaSyDcowLcnFQ07M4oTIMlcbXDeFrmJV64wHs",
+
+authDomain: "sigmaney.firebaseapp.com",
+
+projectId: "sigmaney",
+
+storageBucket: "sigmaney.firebasestorage.app",
+
+messagingSenderId: "239964496033",
+
+appId: "1:239964496033:web:f1c4f0d8ec50146bbe50e0",
+
+measurementId: "G-X6D4HT9MEJ"
+

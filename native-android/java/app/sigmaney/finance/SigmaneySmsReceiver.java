@@ -13,7 +13,6 @@ public class SigmaneySmsReceiver extends BroadcastReceiver {
         return low.contains("код подтвержден")
             || low.contains("код доступа")
             || low.contains("код входа")
-            || low.contains("код операц")
             || low.contains("никому не сообщайте")
             || low.contains("одноразовый пароль")
             || low.contains("пароль для входа")
@@ -53,8 +52,7 @@ public class SigmaneySmsReceiver extends BroadcastReceiver {
                 || low.contains("sber") || low.contains("сбер")
                 || low.contains("raiffeisen") || low.contains("gpb")
                 || low.contains("ozon") || low.contains("sovcom")
-                || low.contains("покупка") || low.contains("оплата") || low.contains("списание")
-                || low.contains("₽") || low.contains(" руб");
+                || low.contains("покупка") || low.contains("оплата") || low.contains("списание");
 
             if (!looksLikeBank) return;
 
@@ -66,9 +64,9 @@ public class SigmaneySmsReceiver extends BroadcastReceiver {
             obj.put("text", body);
             obj.put("timestamp", ts > 0 ? ts : System.currentTimeMillis());
 
-            // ВСЕГДА сохраняем в очередь, затем уведомляем активный WebView
-            SigmaneyEventQueue.enqueue(context.getApplicationContext(), obj);
-            SigmaneyAutoCapturePlugin.notifyQueueUpdated();
+            if (!SigmaneyAutoCapturePlugin.dispatchLiveEvent(obj)) {
+                SigmaneyEventQueue.enqueue(context.getApplicationContext(), obj);
+            }
         } catch (Exception ignored) {}
     }
 }
