@@ -69,7 +69,9 @@ public class SigmaneyAutoCapturePlugin extends Plugin {
         if (inst == null || !isForeground || inst.getBridge() == null) return;
         try {
             JSObject payload = new JSObject();
-            payload.put("pendingCount", SigmaneyEventQueue.count(inst.getContext()));
+            int pending = SigmaneyEventQueue.count(inst.getContext());
+            if (pending <= 0) return;
+            payload.put("pendingCount", pending);
             inst.notifyListeners("paymentQueueUpdated", payload, false);
         } catch (Exception ignored) {}
     }

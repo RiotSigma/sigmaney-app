@@ -2,10 +2,14 @@ package app.sigmaney.finance;
 
 import android.app.Notification;
 import android.content.ComponentName;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Parcelable;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -20,14 +24,20 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
         // Крупнейшие банки РФ
         "ru.sberbankmobile",
         "ru.sberbank.sdbol",
+        "ru.sberbankmobile_alpha",
         "com.idamob.tinkoff.android",
         "com.tbank.app",
+        "ru.tbank.app",
+        "ru.tinkoff.mb.android",
         "ru.alfabank.mobile.android",
+        "ru.alfabank.oavdo.amc",
         "ru.vtb24.mobilebanking.android",
         "ru.vtb.mobilebanking.android",
         "ru.ozon.fintech.finance",
         "com.yandex.bank",
         "ru.yandex.bank",
+        "com.yandex.pay",
+        "ru.yandex.pay",
         "ru.raiffeisennews",
         "ru.gazprombank.android.mobilebank.app",
         "ru.sovcomcard.halva.v1",
@@ -45,7 +55,8 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
         "ru.akbars.mobile",
         "ru.bspb",
         "ru.homecredit.mycredit",
-        "ru.unicredit.android"
+        "ru.unicredit.android",
+        "ru.yoo.money"
     ));
 
     private static boolean isOtpOrSecurityCode(String low) {
@@ -93,6 +104,134 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
         return sb.toString().trim();
     }
 
+    /**
+     * Добавленная функция расширенного чтения push-уведомлений (v3.5):
+     * извлекает EXTRA_TITLE_BIG, EXTRA_TITLE, EXTRA_BIG_TEXT, EXTRA_TEXT,
+     * EXTRA_SUB_TEXT, EXTRA_TEXT_LINES, EXTRA_MESSAGES (MessagingStyle),
+     * tickerText и реальное имя приложения (appName), а также распознаёт
+     * переводы, пополнения, возвраты, кэшбэк и новые пакеты банков.
+     */
+    private JSONObject readPushNotificationEnhanced(StatusBarNotification sbn, String pkg, Notification n, Bundle extras) {
+        CharSequence titleBigCs = extras.getCharSequence(Notification.EXTRA_TITLE_BIG);
+        CharSequence titleCs = extras.getCharSequence(Notification.EXTRA_TITLE);
+        CharSequence subCs = extras.getCharSequence(Notification.EXTRA_SUB_TEXT);
+
+        String title = (titleBigCs != null && titleBigCs.length() > 0)
+            ? titleBigCs.toString().trim()
+            : (titleCs != null ? titleCs.toString().trim() : "");
+        String subText = subCs != null ? subCs.toString().trim() : "";
+        String text = extractFullText(n, extras);
+
+        JSONArray extraLinesArr = new JSONArray();
+        CharSequence[] lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
+        if (lines != null) {
+            for (CharSequence line : lines) {
+                if (line != null) {
+                    String s = line.toString().trim();
+                    if (!s.isEmpty() && !text.contains(s)) {
+                        extraLinesArr.put(s);
+                    }
+                }
+            }
+        }
+        Parcelable[] messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
+        if (messages != null) {
+            for (Parcelable p : messages) {
+                if (p instanceof Bundle) {
+                    CharSequence msgText = ((Bundle) p).getCharSequence("text");
+                    if (msgText != null) {
+                        String s = msgText.toString().trim();
+                        if (!s.isEmpty() && !text.contains(s)) {
+                            extraLinesArr.put(s);
+                        }
+                    }
+                }
+            }
+        }
+        if (text.isEmpty() && extraLinesArr.length() > 0) {
+            text = extraLinesArr.optString(extraLinesArr.length() - 1, "");
+        }
+        if (text.isEmpty() && title.isEmpty()) return null;
+
+        String appName = "";
+        try {
+            PackageManager pm = getPackageManager();
+            ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+            CharSequence label = pm.getApplicationLabel(ai);
+            if (label != null) appName = label.toString().trim();
+        } catch (Exception ignored) {}
+
+        StringBuilder lowBuilder = new StringBuilder();
+        lowBuilder.append(title).append(' ').append(text).append(' ').append(subText);
+        for (int i = 0; i < extraLinesArr.length(); i++) {
+            lowBuilder.append(' ').append(extraLinesArr.optString(i, ""));
+        }
+        String combinedLow = lowBuilder.toString().toLowerCase(Locale.ROOT);
+        if (isOtpOrSecurityCode(combinedLow)) return null;
+
+        String pkgLow = pkg.toLowerCase(Locale.ROOT);
+        boolean isKnownBank = BANK_PACKAGES.contains(pkg)
+            || pkgLow.contains("mirpay")
+            || pkgLow.contains("sbpay")
+            || pkgLow.contains("sberbank")
+            || pkgLow.contains("tinkoff")
+            || pkgLow.contains("tbank")
+            || pkgLow.contains("alfabank")
+            || pkgLow.contains("vtb")
+            || pkgLow.contains("ozon.fintech")
+            || pkgLow.contains("yandex.bank")
+            || pkgLow.contains("yandex.pay")
+            || pkgLow.contains("raiffeisen")
+            || pkgLow.contains("gazprombank")
+            || pkgLow.contains("sovcom")
+            || pkgLow.contains("pochtabank")
+            || pkgLow.contains("mts.bank")
+            || pkgLow.contains("mts.money");
+
+        boolean hasPaymentKeyword = combinedLow.contains("покупка")
+            || combinedLow.contains("оплата")
+            || combinedLow.contains("списание")
+            || combinedLow.contains("списано")
+            || combinedLow.contains("оплачено")
+            || combinedLow.contains("перевод")
+            || combinedLow.contains("переведено")
+            || combinedLow.contains("пополнение")
+            || combinedLow.contains("зачисление")
+            || combinedLow.contains("поступление")
+            || combinedLow.contains("возврат")
+            || combinedLow.contains("кэшбэк")
+            || combinedLow.contains("кешбэк")
+            || combinedLow.contains("платёж")
+            || combinedLow.contains("платеж")
+            || combinedLow.contains("выдача")
+            || combinedLow.contains("mir pay")
+            || combinedLow.contains("мир пэй")
+            || combinedLow.contains("₽")
+            || combinedLow.contains(" руб")
+            || combinedLow.contains("руб.")
+            || combinedLow.contains(" rub");
+
+        if (!isKnownBank && !hasPaymentKeyword) return null;
+
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("channel", "push");
+            obj.put("packageName", pkg);
+            obj.put("appName", appName);
+            obj.put("subText", subText);
+            obj.put("sender", !title.isEmpty() ? title : (!appName.isEmpty() ? appName : pkg));
+            obj.put("title", title);
+            obj.put("text", text);
+            if (extraLinesArr.length() > 0) {
+                obj.put("extraLines", extraLinesArr);
+            }
+            obj.put("timestamp", sbn.getPostTime() > 0 ? sbn.getPostTime() : System.currentTimeMillis());
+            return obj;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
     @Override
     public void onListenerDisconnected() {
         super.onListenerDisconnected();
@@ -117,46 +256,11 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
         Bundle extras = n.extras;
         if (extras == null) return;
 
-        CharSequence titleCs = extras.getCharSequence(Notification.EXTRA_TITLE);
-        String title = titleCs != null ? titleCs.toString().trim() : "";
-        String text = extractFullText(n, extras);
-        if (text.isEmpty() && title.isEmpty()) return;
+        JSONObject obj = readPushNotificationEnhanced(sbn, pkg, n, extras);
+        if (obj == null) return;
 
-        String combinedLow = (title + " " + text).toLowerCase(Locale.ROOT);
-        if (isOtpOrSecurityCode(combinedLow)) return;
-
-        boolean isKnownBank = BANK_PACKAGES.contains(pkg)
-            || pkg.toLowerCase(Locale.ROOT).contains("mirpay")
-            || pkg.toLowerCase(Locale.ROOT).contains("sberbank")
-            || pkg.toLowerCase(Locale.ROOT).contains("tinkoff")
-            || pkg.toLowerCase(Locale.ROOT).contains("alfabank")
-            || pkg.toLowerCase(Locale.ROOT).contains("vtb");
-
-        boolean hasPaymentKeyword = combinedLow.contains("покупка")
-            || combinedLow.contains("оплата")
-            || combinedLow.contains("списание")
-            || combinedLow.contains("списано")
-            || combinedLow.contains("оплачено")
-            || combinedLow.contains("mir pay")
-            || combinedLow.contains("мир пэй")
-            || combinedLow.contains("₽")
-            || combinedLow.contains(" руб")
-            || combinedLow.contains(" rub");
-
-        if (!isKnownBank && !hasPaymentKeyword) return;
-
-        try {
-            JSONObject obj = new JSONObject();
-            obj.put("channel", "push");
-            obj.put("packageName", pkg);
-            obj.put("sender", title);
-            obj.put("title", title);
-            obj.put("text", text);
-            obj.put("timestamp", sbn.getPostTime() > 0 ? sbn.getPostTime() : System.currentTimeMillis());
-
-            // ВСЕГДА сохраняем в очередь (не теряем события в фоне!), затем уведомляем активный WebView
-            SigmaneyEventQueue.enqueue(getApplicationContext(), obj);
-            SigmaneyAutoCapturePlugin.notifyQueueUpdated();
-        } catch (Exception ignored) {}
+        // ВСЕГДА сохраняем в очередь (не теряем события в фоне!), затем уведомляем активный WebView
+        SigmaneyEventQueue.enqueue(getApplicationContext(), obj);
+        SigmaneyAutoCapturePlugin.notifyQueueUpdated();
     }
 }

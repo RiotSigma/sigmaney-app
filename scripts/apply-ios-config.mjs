@@ -69,13 +69,13 @@ if (fs.existsSync(plistPath)) {
 
   plist = plist.replace(
     /(<key>CFBundleShortVersionString<\/key>\s*<string>)[^<]*(<\/string>)/,
-    '$13.4.0$2'
+    '$13.5.0$2'
   );
   plist = plist.replace(
     /(<key>CFBundleVersion<\/key>\s*<string>)[^<]*(<\/string>)/,
-    '$1340$2'
+    '$1350$2'
   );
 
   fs.writeFileSync(plistPath, plist, 'utf8');
-  console.log('[Sigmaney iOS] Patched Info.plist (Camera, sigmaney:// URL scheme, v3.4.0)');
+  console.log('[Sigmaney iOS] Patched Info.plist (Camera, sigmaney:// URL scheme, v3.5.0)');
 }

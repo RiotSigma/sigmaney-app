@@ -1606,6 +1606,243 @@
         };
       }
 
+      /* =====================================================================
+         7A. ENHANCED PUSH NOTIFICATION READER (v3.5)
+         Дополнительная функция для точного чтения push-уведомлений:
+         Mir Pay, СБПэй, Т-Банк (покупки/переводы/пополнения), Сбер, Альфа,
+         ВТБ, Озон Банк, Яндекс Пэй и многострочные Android-уведомления.
+         ===================================================================== */
+      function readPushNotificationSmart(ev) {
+        if (!ev) return null;
+
+        const norm = (v) => String(v == null ? '' : v)
+          .replace(/[\u00A0\u202F\u2009]/g, ' ')
+          .replace(/[−–—]/g, '-')
+          .replace(/\s+/g, ' ')
+          .trim();
+
+        const pkg = norm(ev.packageName).toLowerCase();
+        const appName = norm(ev.appName || ev.subText);
+        const title = norm(ev.title);
+        const sender = norm(ev.sender);
+        const extraLines = Array.isArray(ev.extraLines)
+          ? ev.extraLines.map(norm).filter(Boolean).join('. ')
+          : norm(ev.extraLines);
+        const body = norm([ev.text, extraLines].filter(Boolean).join('. '));
+        const combined = norm([title, body].filter(Boolean).join('. '));
+
+        if (!combined) return null;
+        const fullLow = combined.toLowerCase();
+
+        // 1. Отсекаем OTP-коды, отказы и рекламные push
+        if (/(код\s*(подтвержден|доступа|входа|операц|безопасност)|никому не сообщайте|одноразовый пароль|(?:^|[^a-zа-яё0-9])otp(?:$|[^a-zа-яё0-9])|verification\s*code|отказ|отклонен|недостаточно средств|отмена покупки|не прошла|ошибка оплаты)/i.test(fullLow)) {
+          return { rejected: true, reason: 'otp_or_declined' };
+        }
+        if (/(кредит\s*(наличными|до)|одобрен[ао]?\s|предодобрен|скидк[аи]\s|промокод|пригласи(те)?\s+друга|получите\s+до|кэшбэк\s+до\s+\d|кешбэк\s+до\s+\d|ставка\s+до|вклад\s+до|розыгрыш)/i.test(fullLow)) {
+          return { rejected: true, reason: 'promo' };
+        }
+
+        // 2. Определение банка с приоритетом packageName -> appName -> sender/text
+        // (чтобы пуш от Т-Банка с заголовком "Сбербанк" или "Озон Банк" определялся как tbank!)
+        const extraPkgMap = {
+          mirpay: ['ru.nspk.mirpay', 'mirpay'],
+          sbpay: ['ru.nspk.sbpay', 'sbpay'],
+          tbank: ['com.idamob.tinkoff.android', 'com.tbank.app', 'ru.tbank.app', 'ru.tinkoff.mb.android', 'tinkoff', 'tbank'],
+          sber: ['ru.sberbankmobile', 'ru.sberbank.sdbol', 'sberbank'],
+          alfa: ['ru.alfabank.mobile.android', 'ru.alfabank.oavdo.amc', 'alfabank'],
+          vtb: ['ru.vtb24.mobilebanking.android', 'ru.vtb.mobilebanking.android', 'vtb'],
+          ozon: ['ru.ozon.fintech.finance', 'ozon.fintech'],
+          yandex: ['com.yandex.bank', 'ru.yandex.bank', 'com.yandex.pay', 'ru.yandex.pay'],
+          raif: ['ru.raiffeisennews', 'raiffeisen'],
+          gpb: ['ru.gazprombank.android.mobilebank.app', 'gazprombank'],
+          sovcom: ['ru.sovcomcard.halva.v1', 'sovcom', 'halva'],
+          mts: ['ru.mts.bank', 'ru.mts.money'],
+          pochta: ['ru.letobank.prometheus', 'ru.pochtabank.dbo', 'pochtabank']
+        };
+
+        let bankId = 'other';
+        if (pkg) {
+          for (const b of SUPPORTED_BANKS) {
+            const list = (b.pkgs || []).map(p => p.toLowerCase()).concat(extraPkgMap[b.id] || []);
+            if (list.some(p => pkg === p || pkg.includes(p))) {
+              bankId = b.id;
+              break;
+            }
+          }
+        }
+        if (bankId === 'other' && appName) {
+          const appLow = appName.toLowerCase();
+          for (const b of SUPPORTED_BANKS) {
+            if ((b.senders || []).some(s => appLow.includes(s.toLowerCase())) || appLow.includes(b.name.toLowerCase())) {
+              bankId = b.id;
+              break;
+            }
+          }
+        }
+        if (bankId === 'other') {
+          bankId = detectBankId(pkg, sender || title, combined);
+        }
+        const isKnownBank = bankId !== 'other';
+        const bankObj = SUPPORTED_BANKS.find(b => b.id === bankId);
+
+        // 3. Отрезаем остаток/баланс, чтобы не спутать сумму операции с балансом карты
+        const primaryBody = (body || combined).split(/(?:доступно|баланс|остаток|на сч[её]те)\s*[:\-]?/i)[0].trim() || body || combined;
+        const primaryCombined = combined.split(/(?:доступно|баланс|остаток|на сч[её]те)\s*[:\-]?/i)[0].trim() || combined;
+        const primaryLow = primaryCombined.toLowerCase();
+
+        // 4. Извлечение суммы (без \b на кириллице и знаке ₽)
+        const curRx = /(?:^|[\s.,;:!?•\-()])([+-]?\s*(?:\d{1,3}(?:\s\d{3})+|\d+)(?:[.,](\d{1,2}))?)\s*(?:₽|руб\.?|р\.?|rub)(?=$|[\s.,;:!?•\-()\/]|[^A-Za-zА-Яа-яЁё0-9])/i;
+        let m = primaryBody.match(curRx) || primaryCombined.match(curRx);
+        let rawAmountStr = '';
+        let hasMinusSign = false;
+        let hasPlusSign = false;
+
+        if (m) {
+          rawAmountStr = m[1].trim();
+          hasMinusSign = rawAmountStr.startsWith('-');
+          hasPlusSign = rawAmountStr.startsWith('+');
+        } else {
+          const cleanedForNum = primaryCombined
+            .replace(/(?:карта\s*)?(?:mir|visa|mc|mastercard)?\s*(?:[\*•\-]\s*){1,8}\d{4}/ig, ' ')
+            .replace(/\d{1,2}[./]\d{1,2}[./]\d{2,4}/g, ' ')
+            .replace(/\d{1,2}:\d{2}/g, ' ');
+          const m2 = cleanedForNum.match(/(?:сумма|покупка|оплата|списание|списано|оплачено|плат[её]ж|перевод\s+на|перевод|пополнение\s+на|пополнение|зачисление|возврат|кэшбэк|кешбэк)[^0-9]{0,18}(\d{1,3}(?:\s\d{3})*|\d+)(?:[.,](\d{1,2}))?/i);
+          if (m2) rawAmountStr = m2[1] + (m2[2] ? '.' + m2[2] : '');
+        }
+
+        if (!rawAmountStr) return null;
+        const amount = parseFloat(rawAmountStr.replace(/^[+-]\s*/, '').replace(/\s+/g, '').replace(',', '.'));
+        if (!amount || amount <= 0 || amount > 50000000) return null;
+
+        // 5. Классификация: доход / исходящий перевод / расход
+        const isIncomingTransfer = /(пополнение|зачисление|поступление|входящий\s+перевод|перевод\s+от|вам\s+перевели|получен\s+перевод|зарплат|кэшбэк|кешбэк|возврат)/i.test(primaryLow);
+        const isOutgoingTransfer = /(исходящий\s+перевод|перевод\s+(?:на|в|по|клиенту|сбп)|переведено|перевод\s+\d)/i.test(primaryLow) && !isIncomingTransfer;
+
+        const isIncome = (hasPlusSign || isIncomingTransfer)
+          && !hasMinusSign
+          && !/(покупка|оплата|списание|списано|оплачено)/i.test(primaryLow)
+          && !isOutgoingTransfer;
+
+        const isExpense = hasMinusSign
+          || isOutgoingTransfer
+          || /(покупка|оплата|списание|выдача|плат[её]ж|списано|оплачено|потрачено|оплата прошла|транзакция|операция|сумма|карта\s*(?:[\*•\-]\s*){0,8}\d{4}|mir\s*(?:[\*•\-]\s*){0,8}\d{4}|visa\s*(?:[\*•\-]\s*){0,8}\d{4})/i.test(primaryLow)
+          || (isKnownBank && Boolean(m) && !isIncome);
+
+        if (!isExpense && !isIncome) return null;
+
+        // 6. Последние 4 цифры карты ("Карта Mir • • • • 2725", "*4821", "MIR-1234")
+        const cardMatch = primaryCombined.match(/(?:карта\s*(?:mir|visa|mc|mastercard)?|mir|visa|mc|mastercard)\s*(?:[\*•\-]\s*){1,8}(\d{4})/i)
+          || primaryCombined.match(/(?:[\*•]\s*){2,6}(\d{4})/);
+        const cardLast4 = cardMatch ? cardMatch[1] : '';
+
+        // 7. Дата из текста уведомления (например "09.12.2026") или из timestamp
+        const dateInText = primaryCombined.match(/(\d{2}\.\d{2}\.\d{4})/);
+        const dt = ev.timestamp ? new Date(Number(ev.timestamp)) : new Date();
+        const tsDateISO = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+        const dateISO = dateInText ? parseFlexibleDate(dateInText[1]) : tsDateISO;
+
+        // 8. Очистка шума (без \b на кириллице!)
+        const stripNoise = (s) => String(s || '')
+          .replace(/(?:карта\s*)?(?:mir|visa|mc|mastercard)?\s*(?:[\*•\-]\s*){1,8}\d{4}/ig, ' ')
+          .replace(/\d{1,2}[./]\d{1,2}[./]\d{2,4},?\s*(?:\d{1,2}:\d{2})?/g, ' ')
+          .replace(/\d{1,2}:\d{2}/g, ' ')
+          .replace(/,?\s*сч[её]т\s*(?:rub|usd|eur|₽|\*?\d{4})?\.?/ig, ' ')
+          .replace(/(?:^|[\s.,;:!?•\-])(?:оплата\s+покупки|оплата\s+прошла|оплата|покупки|покупка|успешно|списание|списано|оплачено|сумма|перевод\s+на|перевод|пополнение\s+на|пополнение|зачисление|карта|сч[её]т|rub)(?=$|[\s.,;:!?•\-])/ig, ' ')
+          .replace(/^[\s.,;:!?•\-]+|[\s.,;:!?•\-]+$/g, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+
+        const isPureAmountOrNoise = (s) => !s
+          || /^[+-]?\s*[\d\s.,]+\s*(?:₽|руб\.?|р\.?|rub)?$/i.test(s)
+          || /^(доступно|баланс|остаток|карта|сч[её]т|чек|операция|транзакция|mir|visa|\d+)$/i.test(s);
+
+        let store = '';
+
+        // 8a. Переводы и пополнения ("Сбербанк" + "Пополнение на 400 ₽, счет RUB. Павел Ф.")
+        if (isIncomingTransfer || isOutgoingTransfer) {
+          const afterAcct = primaryBody.match(/(?:сч[её]т\s*(?:rub|usd|eur|₽|\*?\d{4})?|₽|руб\.?|р\.?|rub)(?:\s*[.,•\-:]\s*|\s+)(?:от\s+)?([А-Яа-яЁёA-Za-z0-9\s.\-]{2,40}?)(?:$|,|\s+доступно|\s+баланс|\s+остаток)/i);
+          let person = afterAcct ? stripNoise(afterAcct[1]) : '';
+          if (isPureAmountOrNoise(person)) person = '';
+          const otherBank = (title && !isPureAmountOrNoise(title) && !/^(т-банк|тинькофф|t-bank|оплата|покупка|перевод|пополнение|уведомление|[+-]?\d)/i.test(title))
+            ? title
+            : '';
+          const prefix = isIncome ? 'Пополнение' : 'Перевод';
+          if (person && otherBank) store = `${prefix}: ${person} (${otherBank})`;
+          else if (person) store = `${prefix}: ${person}`;
+          else if (otherBank) store = `${prefix} (${otherBank})`;
+          else store = bankObj ? `${prefix} (${bankObj.name})` : prefix;
+        }
+
+        // 8b. Магазин для покупок
+        if (!store) {
+          const bodyNoDate = primaryBody
+            .replace(/\d{1,2}[./]\d{1,2}[./]\d{2,4},?\s*(?:\d{1,2}:\d{2})?/g, ' ')
+            .replace(/(?:карта\s*)?(?:mir|visa|mc|mastercard)?\s*(?:[\*•\-]\s*){1,8}\d{4}/ig, ' ')
+            .replace(/,?\s*сч[её]т\s*(?:rub|usd|eur|₽|\*?\d{4})?\.?/ig, ' ');
+
+          const storePatterns = [
+            /(?:₽|руб\.?|р\.?|rub)\s*[.\-•,:]?\s+([A-Za-zА-Яа-яЁё0-9&"'\-\s]{2,40}?)(?:\.|,|•|$|\s+доступно|\s+баланс|\s+остаток|\s+карта)/i,
+            /(?:\sв|магазин|получатель|место)\s+([A-Za-zА-Яа-яЁё0-9&"'\-\s]{2,36}?)(?:\.|,|•|$|\s+доступно|\s+баланс|\s+остаток)/i,
+            /^([A-Za-zА-Яа-яЁё0-9&"'\-\s]{2,36}?)\s*[.\-•,:]?\s*[+-]?\s*\d[\d\s.,]*\s*(?:₽|руб\.?|р\.?|rub)/i
+          ];
+
+          for (const rx of storePatterns) {
+            const mm = bodyNoDate.match(rx);
+            if (mm && mm[1]) {
+              const cand = stripNoise(mm[1]);
+              if (cand.length >= 2 && !isPureAmountOrNoise(cand)) {
+                store = cand;
+                break;
+              }
+            }
+          }
+
+          // Если сумма была в заголовке (например "−690 ₽" / "ВкусВилл. Карта *4821"), берём магазин из очищенного тела
+          if (!store && !curRx.test(bodyNoDate)) {
+            const bodyCand = stripNoise(bodyNoDate.split(/[.,•]/)[0]);
+            if (bodyCand.length >= 2 && !isPureAmountOrNoise(bodyCand)) {
+              store = bodyCand;
+            }
+          }
+        }
+
+        // 8c. Название магазина из заголовка уведомления (например "ВкусВилл")
+        if (!store && title) {
+          const tCand = stripNoise(title);
+          const isOwnBankTitle = bankObj && tCand.toLowerCase() === bankObj.name.toLowerCase();
+          if (tCand.length >= 2 && !isOwnBankTitle && !isPureAmountOrNoise(tCand) && !/^(900|1000|\d+|mir\s*pay|мир\s*пэй|т-банк|тинькофф|сбербанк|альфа-банк|втб|озон\s*банк|яндекс\s*пэй|уведомление)$/i.test(tCand)) {
+            store = tCand;
+          }
+        }
+
+        // 8d. Чистый фоллбэк (например "Покупка (Mir Pay *2725)")
+        if (!store) {
+          const label = bankObj ? bankObj.name : (appName || 'карта');
+          store = cardLast4 ? `Покупка (${label} *${cardLast4})` : `Покупка (${label})`;
+        }
+
+        // 9. Категория (переводы в Ozon Bank не должны попадать в "Маркетплейсы")
+        let category = 'Прочие расходы';
+        if (isIncome) {
+          category = 'Доход';
+        } else if (isOutgoingTransfer) {
+          category = 'Переводы';
+        } else {
+          category = detectCategory(store + ' ' + primaryBody);
+        }
+
+        return {
+          type: isIncome ? 'income' : 'expense',
+          amount: Math.round(amount * 100) / 100,
+          store,
+          bankId,
+          date: dateISO,
+          createdAt: dt.getTime(),
+          source: 'push',
+          category
+        };
+      }
+
       function ingestBankEvent(ev) {
         if (!state.uid || !ev) return { status: 'ignored' };
         const ac = state.settings.autoCapture || {};
@@ -1614,7 +1851,9 @@
         if (ch === 'sms' && !ac.smsEnabled) return { status: 'disabled' };
 
         const combined = [ev.title, ev.text].filter(Boolean).join('. ');
-        const parsed = parseBankPaymentText(combined, ch, ev.sender || ev.title, ev.packageName, ev.timestamp);
+        let parsed = ch === 'push' ? readPushNotificationSmart(ev) : null;
+        if (parsed && parsed.rejected) return { status: parsed.reason || 'not_payment' };
+        if (!parsed) parsed = parseBankPaymentText(combined, ch, ev.sender || ev.title, ev.packageName, ev.timestamp);
         if (!parsed) return { status: 'not_payment' };
         if (parsed.bankId !== 'other' && Array.isArray(ac.banks) && ac.banks.length && !ac.banks.includes(parsed.bankId)) {
           return { status: 'bank_filtered' };

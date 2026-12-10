@@ -54,7 +54,9 @@ public class SigmaneySmsReceiver extends BroadcastReceiver {
                 || low.contains("raiffeisen") || low.contains("gpb")
                 || low.contains("ozon") || low.contains("sovcom")
                 || low.contains("покупка") || low.contains("оплата") || low.contains("списание")
-                || low.contains("₽") || low.contains(" руб");
+                || low.contains("списано") || low.contains("оплачено") || low.contains("перевод")
+                || low.contains("пополнение") || low.contains("зачисление") || low.contains("озон")
+                || low.contains("₽") || low.contains(" руб") || low.contains(" rub");
 
             if (!looksLikeBank) return;
 
