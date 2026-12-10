@@ -56,26 +56,26 @@ jobs:
           cd android
           chmod +x gradlew
           if [ -n "$SIGMANEY_KEYSTORE_B64" ] && [ -n "$SIGMANEY_KEYSTORE_PASS" ] && [ -n "$SIGMANEY_KEY_ALIAS" ] && [ -n "$SIGMANEY_KEY_PASS" ]; then
-            echo "[Sigmaney] Building SIGNED RELEASE APK (v3.4.0)"
+            echo "[Sigmaney] Building SIGNED RELEASE APK (v3.5.0)"
             echo "$SIGMANEY_KEYSTORE_B64" | tr -d '\n\r ' | base64 -d > "${{ github.workspace }}/sigmaney-release.jks"
             export SIGMANEY_KEYSTORE_PATH="${{ github.workspace }}/sigmaney-release.jks"
             ./gradlew assembleRelease
             if [ "$BUILD_AAB" = "true" ]; then
               ./gradlew bundleRelease
             fi
-            echo "artifact_name=sigmaney-v3.4-release-signed" >> $GITHUB_OUTPUT
+            echo "artifact_name=sigmaney-v3.5-release-signed" >> $GITHUB_OUTPUT
             echo "apk_path=android/app/build/outputs/apk/release/app-release.apk" >> $GITHUB_OUTPUT
           else
             echo "::warning::GitHub Secrets для Release-подписи не заданы! Собрана Debug-версия (Google Play Protect будет жаловаться на неё). Задайте SIGMANEY_KEYSTORE_B64, SIGMANEY_KEYSTORE_PASS, SIGMANEY_KEY_ALIAS, SIGMANEY_KEY_PASS."
             ./gradlew assembleDebug
-            echo "artifact_name=sigmaney-v3.4-DEBUG-fallback" >> $GITHUB_OUTPUT
+            echo "artifact_name=sigmaney-v3.5-DEBUG-fallback" >> $GITHUB_OUTPUT
             echo "apk_path=android/app/build/outputs/apk/debug/app-debug.apk" >> $GITHUB_OUTPUT
           fi
 
       - name: Verify APK signature (apksigner)
-        if: steps.build.outputs.artifact_name == 'sigmaney-v3.4-release-signed'
+        if: steps.build.outputs.artifact_name == 'sigmaney-v3.5-release-signed'
         run: |
-          APKSIGNER=$(find "$ANDROID_SDK_ROOT/build-tools" -name apksigner | sort -V | tail -n 1)
+          APKSIGNER=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n 1)
           if [ -n "$APKSIGNER" ]; then
             "$APKSIGNER" verify --verbose --print-certs "${{ steps.build.outputs.apk_path }}"
           fi
