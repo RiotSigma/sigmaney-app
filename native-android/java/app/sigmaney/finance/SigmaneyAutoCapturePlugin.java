@@ -166,6 +166,7 @@ public class SigmaneyAutoCapturePlugin extends Plugin {
 
     @PluginMethod
     public void drainPendingEvents(PluginCall call) {
+        SigmaneyNotificationListener.scanActiveNow();
         JSONArray drained = SigmaneyEventQueue.drain(getContext());
         JSArray jsArr = new JSArray();
         for (int i = 0; i < drained.length(); i++) {
@@ -173,6 +174,7 @@ public class SigmaneyAutoCapturePlugin extends Plugin {
         }
         JSObject ret = new JSObject();
         ret.put("events", jsArr);
+        ret.put("debugLog", SigmaneyEventQueue.getLastDebugLog(getContext()));
         call.resolve(ret);
     }
 }

@@ -113,6 +113,32 @@ if (fs.existsSync(manifestPath)) {
     xml = xml.replace('</application>', `${serviceBlock}\n    </application>`);
   }
 
+  if (!xml.includes('<queries>')) {
+    xml = xml.replace('</manifest>', `
+    <queries>
+        <package android:name="ru.nspk.mirpay" />
+        <package android:name="ru.nspk.sbpay" />
+        <package android:name="com.idamob.tinkoff.android" />
+        <package android:name="com.tbank.app" />
+        <package android:name="ru.tbank.app" />
+        <package android:name="com.tbank.android" />
+        <package android:name="ru.sberbankmobile" />
+        <package android:name="ru.sberbank.sdbol" />
+        <package android:name="ru.alfabank.mobile.android" />
+        <package android:name="ru.vtb24.mobilebanking.android" />
+        <package android:name="ru.vtb.mobilebanking.android" />
+        <package android:name="ru.ozon.fintech.finance" />
+        <package android:name="com.yandex.bank" />
+        <package android:name="ru.yandex.bank" />
+        <package android:name="ru.raiffeisennews" />
+        <package android:name="ru.gazprombank.android.mobilebank.app" />
+        <package android:name="ru.sovcomcard.halva.v1" />
+        <package android:name="ru.mts.bank" />
+        <package android:name="ru.mts.money" />
+        <package android:name="ru.letobank.Prometheus" />
+        <package android:name="ru.pochtabank.dbo" />
+    </queries>\n</manifest>`);
+  }
   fs.writeFileSync(manifestPath, xml, 'utf8');
   console.log(`[Sigmaney] Patched AndroidManifest.xml (includeSms=${includeSms})`);
 }
@@ -120,8 +146,8 @@ if (fs.existsSync(manifestPath)) {
 // 4. Patch build.gradle versionName / versionCode & persistent Release signing config
 if (fs.existsSync(buildGradlePath)) {
   let gradle = fs.readFileSync(buildGradlePath, 'utf8');
-  gradle = gradle.replace(/versionCode\s+\d+/, 'versionCode 350');
-  gradle = gradle.replace(/versionName\s+"[^"]+"/, 'versionName "3.5.0"');
+  gradle = gradle.replace(/versionCode\s+\d+/, 'versionCode 360');
+  gradle = gradle.replace(/versionName\s+"[^"]+"/, 'versionName "3.6.0"');
 
   if (!gradle.includes('SIGMANEY_KEYSTORE_PATH') && /buildTypes\s*\{\s*release\s*\{/.test(gradle)) {
     const replacement = `signingConfigs {
@@ -147,5 +173,5 @@ if (fs.existsSync(buildGradlePath)) {
     gradle = gradle.replace(/buildTypes\s*\{\s*release\s*\{/, replacement);
   }
   fs.writeFileSync(buildGradlePath, gradle, 'utf8');
-  console.log('[Sigmaney] Updated build.gradle to v3.3.0 (versionCode 350, Release V1+V2+V3 signing)');
+  console.log('[Sigmaney] Updated build.gradle to v3.3.0 (versionCode 360, Release V1+V2+V3 signing)');
 }

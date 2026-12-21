@@ -8,10 +8,51 @@ import org.json.JSONObject;
 public final class SigmaneyEventQueue {
     private static final String PREFS_NAME = "sigmaney_auto_capture_prefs";
     private static final String KEY_QUEUE = "pending_events_json";
+    private static final String KEY_SEEN_KEYS = "seen_sbn_keys_json";
+    private static final String KEY_LAST_DEBUG = "last_debug_log";
     private static final int MAX_EVENTS = 150;
+    private static final int MAX_SEEN_KEYS = 120;
     private static final long DEDUP_WINDOW_MS = 5000L;
 
     private SigmaneyEventQueue() {}
+
+    public static synchronized boolean markSbnIfNew(Context ctx, String sbnFingerprint) {
+        if (ctx == null || sbnFingerprint == null || sbnFingerprint.isEmpty()) return true;
+        SharedPreferences prefs = ctx.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        JSONArray arr;
+        try {
+            arr = new JSONArray(prefs.getString(KEY_SEEN_KEYS, "[]"));
+        } catch (Exception e) {
+            arr = new JSONArray();
+        }
+        for (int i = 0; i < arr.length(); i++) {
+            if (sbnFingerprint.equals(arr.optString(i, ""))) {
+                return false;
+            }
+        }
+        arr.put(sbnFingerprint);
+        if (arr.length() > MAX_SEEN_KEYS) {
+            JSONArray trimmed = new JSONArray();
+            for (int i = arr.length() - MAX_SEEN_KEYS; i < arr.length(); i++) {
+                trimmed.put(arr.opt(i));
+            }
+            arr = trimmed;
+        }
+        prefs.edit().putString(KEY_SEEN_KEYS, arr.toString()).commit();
+        return true;
+    }
+
+    public static synchronized void setLastDebugLog(Context ctx, String msg) {
+        if (ctx == null || msg == null) return;
+        SharedPreferences prefs = ctx.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        prefs.edit().putString(KEY_LAST_DEBUG, msg).apply();
+    }
+
+    public static synchronized String getLastDebugLog(Context ctx) {
+        if (ctx == null) return "";
+        SharedPreferences prefs = ctx.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        return prefs.getString(KEY_LAST_DEBUG, "");
+    }
 
     public static synchronized void enqueue(Context ctx, JSONObject eventObj) {
         if (ctx == null || eventObj == null) return;

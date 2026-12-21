@@ -9,16 +9,25 @@ import android.os.Bundle;
 import android.os.Parcelable;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.RemoteViews;
+import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
 public class SigmaneyNotificationListener extends NotificationListenerService {
+    private static volatile SigmaneyNotificationListener activeListener;
+
     private static final Set<String> BANK_PACKAGES = new HashSet<>(Arrays.asList(
-        // Mir Pay & СБПэй
+        // Платёжные приложения (не банки: Mir Pay, СБПэй)
         "ru.nspk.mirpay",
         "ru.nspk.sbpay",
         // Крупнейшие банки РФ
@@ -28,6 +37,7 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
         "com.idamob.tinkoff.android",
         "com.tbank.app",
         "ru.tbank.app",
+        "com.tbank.android",
         "ru.tinkoff.mb.android",
         "ru.alfabank.mobile.android",
         "ru.alfabank.oavdo.amc",
@@ -73,29 +83,44 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
 
     private static String extractFullText(Notification n, Bundle extras) {
         StringBuilder sb = new StringBuilder();
-        CharSequence bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT);
-        CharSequence text = extras.getCharSequence(Notification.EXTRA_TEXT);
-        CharSequence subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT);
-        CharSequence[] lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
+        if (extras != null) {
+            CharSequence bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT);
+            CharSequence text = extras.getCharSequence(Notification.EXTRA_TEXT);
+            CharSequence subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT);
+            CharSequence summaryText = extras.getCharSequence("android.summaryText");
+            CharSequence infoText = extras.getCharSequence("android.infoText");
+            CharSequence[] lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
 
-        if (bigText != null && bigText.length() > 0) {
-            sb.append(bigText);
-        } else if (text != null && text.length() > 0) {
-            sb.append(text);
-        }
-        if (lines != null && lines.length > 0) {
-            for (CharSequence line : lines) {
-                if (line != null && line.length() > 0) {
+            if (bigText != null && bigText.length() > 0) {
+                sb.append(bigText);
+            }
+            if (text != null && text.length() > 0) {
+                String tStr = text.toString().trim();
+                if (!tStr.isEmpty() && !sb.toString().contains(tStr)) {
                     if (sb.length() > 0) sb.append(" • ");
-                    sb.append(line);
+                    sb.append(tStr);
                 }
             }
-        }
-        if (subText != null && subText.length() > 0) {
-            String subStr = subText.toString().trim();
-            if (!subStr.isEmpty() && !sb.toString().contains(subStr)) {
-                if (sb.length() > 0) sb.append(" • ");
-                sb.append(subStr);
+            if (lines != null && lines.length > 0) {
+                for (CharSequence line : lines) {
+                    if (line != null && line.length() > 0) {
+                        String lStr = line.toString().trim();
+                        if (!lStr.isEmpty() && !sb.toString().contains(lStr)) {
+                            if (sb.length() > 0) sb.append(" • ");
+                            sb.append(lStr);
+                        }
+                    }
+                }
+            }
+            CharSequence[] extraTexts = new CharSequence[] { subText, summaryText, infoText };
+            for (CharSequence cs : extraTexts) {
+                if (cs != null && cs.length() > 0) {
+                    String s = cs.toString().trim();
+                    if (!s.isEmpty() && !sb.toString().contains(s)) {
+                        if (sb.length() > 0) sb.append(" • ");
+                        sb.append(s);
+                    }
+                }
             }
         }
         if (sb.length() == 0 && n.tickerText != null) {
@@ -104,54 +129,140 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
         return sb.toString().trim();
     }
 
-    /**
-     * Добавленная функция расширенного чтения push-уведомлений (v3.5):
-     * извлекает EXTRA_TITLE_BIG, EXTRA_TITLE, EXTRA_BIG_TEXT, EXTRA_TEXT,
-     * EXTRA_SUB_TEXT, EXTRA_TEXT_LINES, EXTRA_MESSAGES (MessagingStyle),
-     * tickerText и реальное имя приложения (appName), а также распознаёт
-     * переводы, пополнения, возвраты, кэшбэк и новые пакеты банков.
-     */
-    private JSONObject readPushNotificationEnhanced(StatusBarNotification sbn, String pkg, Notification n, Bundle extras) {
-        CharSequence titleBigCs = extras.getCharSequence(Notification.EXTRA_TITLE_BIG);
-        CharSequence titleCs = extras.getCharSequence(Notification.EXTRA_TITLE);
-        CharSequence subCs = extras.getCharSequence(Notification.EXTRA_SUB_TEXT);
+    @SuppressWarnings("deprecation")
+    private List<String> extractTextFromRemoteViews(Notification n) {
+        List<String> out = new ArrayList<>();
+        try {
+            RemoteViews rv = n.bigContentView != null ? n.bigContentView : n.contentView;
+            if (rv == null) return out;
+            FrameLayout container = new FrameLayout(getApplicationContext());
+            View view = rv.apply(getApplicationContext(), container);
+            collectTextViews(view, out);
+        } catch (Throwable ignored) {}
+        return out;
+    }
 
-        String title = (titleBigCs != null && titleBigCs.length() > 0)
-            ? titleBigCs.toString().trim()
-            : (titleCs != null ? titleCs.toString().trim() : "");
-        String subText = subCs != null ? subCs.toString().trim() : "";
-        String text = extractFullText(n, extras);
-
-        JSONArray extraLinesArr = new JSONArray();
-        CharSequence[] lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
-        if (lines != null) {
-            for (CharSequence line : lines) {
-                if (line != null) {
-                    String s = line.toString().trim();
-                    if (!s.isEmpty() && !text.contains(s)) {
-                        extraLinesArr.put(s);
-                    }
+    private void collectTextViews(View view, List<String> out) {
+        if (view == null) return;
+        if (view instanceof TextView) {
+            CharSequence cs = ((TextView) view).getText();
+            if (cs != null) {
+                String s = cs.toString().trim();
+                if (!s.isEmpty() && !out.contains(s)) {
+                    out.add(s);
                 }
             }
+        } else if (view instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) view;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                collectTextViews(vg.getChildAt(i), out);
+            }
         }
-        Parcelable[] messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
-        if (messages != null) {
-            for (Parcelable p : messages) {
-                if (p instanceof Bundle) {
-                    CharSequence msgText = ((Bundle) p).getCharSequence("text");
-                    if (msgText != null) {
-                        String s = msgText.toString().trim();
+    }
+
+    /**
+     * Расширенное чтение push-уведомлений (v3.6):
+     * извлекает все стандартные extras + MessagingStyle + InboxStyle +
+     * RemoteViews (если кастомный макет) + appName, не отбрасывает
+     * содержательные групповые уведомления и поддерживает активный скан шторки.
+     */
+    private JSONObject readPushNotificationEnhanced(StatusBarNotification sbn, String pkg, Notification n) {
+        Bundle extras = n.extras;
+        String title = "";
+        String subText = "";
+        JSONArray extraLinesArr = new JSONArray();
+
+        if (extras != null) {
+            CharSequence titleBigCs = extras.getCharSequence(Notification.EXTRA_TITLE_BIG);
+            CharSequence titleCs = extras.getCharSequence(Notification.EXTRA_TITLE);
+            CharSequence convTitleCs = extras.getCharSequence("android.conversationTitle");
+            CharSequence subCs = extras.getCharSequence(Notification.EXTRA_SUB_TEXT);
+
+            if (titleBigCs != null && titleBigCs.length() > 0) {
+                title = titleBigCs.toString().trim();
+            } else if (titleCs != null && titleCs.length() > 0) {
+                title = titleCs.toString().trim();
+            } else if (convTitleCs != null && convTitleCs.length() > 0) {
+                title = convTitleCs.toString().trim();
+            }
+            if (subCs != null) subText = subCs.toString().trim();
+        }
+
+        String text = extractFullText(n, extras);
+
+        if (extras != null) {
+            CharSequence[] lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
+            if (lines != null) {
+                for (CharSequence line : lines) {
+                    if (line != null) {
+                        String s = line.toString().trim();
                         if (!s.isEmpty() && !text.contains(s)) {
                             extraLinesArr.put(s);
                         }
                     }
                 }
             }
+            Parcelable[] messages = extras.getParcelableArray("android.messages");
+            if (messages != null) {
+                for (Parcelable p : messages) {
+                    if (p instanceof Bundle) {
+                        Bundle mb = (Bundle) p;
+                        CharSequence msgText = mb.getCharSequence("text");
+                        if (msgText != null) {
+                            String s = msgText.toString().trim();
+                            if (!s.isEmpty() && !text.contains(s)) {
+                                extraLinesArr.put(s);
+                            }
+                        }
+                        if (title.isEmpty()) {
+                            CharSequence msgSender = mb.getCharSequence("sender");
+                            if (msgSender != null && msgSender.length() > 0) {
+                                title = msgSender.toString().trim();
+                            }
+                        }
+                    }
+                }
+            }
         }
+
+        // Резерв для кастомных RemoteViews (если extras не содержат текст операции)
+        if (text.isEmpty() && extraLinesArr.length() == 0) {
+            List<String> rvTexts = extractTextFromRemoteViews(n);
+            for (String s : rvTexts) {
+                if (title.isEmpty()) {
+                    title = s;
+                } else if (!s.equals(title)) {
+                    extraLinesArr.put(s);
+                }
+            }
+        }
+
         if (text.isEmpty() && extraLinesArr.length() > 0) {
-            text = extraLinesArr.optString(extraLinesArr.length() - 1, "");
+            StringBuilder fb = new StringBuilder();
+            for (int i = 0; i < extraLinesArr.length(); i++) {
+                String s = extraLinesArr.optString(i, "");
+                if (!s.isEmpty()) {
+                    if (fb.length() > 0) fb.append(". ");
+                    fb.append(s);
+                }
+            }
+            text = fb.toString();
         }
         if (text.isEmpty() && title.isEmpty()) return null;
+
+        // Если это summary группы — пропускаем ТОЛЬКО если внутри нет денежной суммы/валюты
+        boolean isGroupSummary = (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0;
+        StringBuilder lowBuilder = new StringBuilder();
+        lowBuilder.append(title).append(' ').append(text).append(' ').append(subText);
+        for (int i = 0; i < extraLinesArr.length(); i++) {
+            lowBuilder.append(' ').append(extraLinesArr.optString(i, ""));
+        }
+        String combinedLow = lowBuilder.toString().toLowerCase(Locale.ROOT);
+
+        if (isGroupSummary && !combinedLow.contains("₽") && !combinedLow.contains(" руб") && !combinedLow.contains(" rub")) {
+            return null;
+        }
+        if (isOtpOrSecurityCode(combinedLow)) return null;
 
         String appName = "";
         try {
@@ -161,14 +272,6 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
             if (label != null) appName = label.toString().trim();
         } catch (Exception ignored) {}
 
-        StringBuilder lowBuilder = new StringBuilder();
-        lowBuilder.append(title).append(' ').append(text).append(' ').append(subText);
-        for (int i = 0; i < extraLinesArr.length(); i++) {
-            lowBuilder.append(' ').append(extraLinesArr.optString(i, ""));
-        }
-        String combinedLow = lowBuilder.toString().toLowerCase(Locale.ROOT);
-        if (isOtpOrSecurityCode(combinedLow)) return null;
-
         String pkgLow = pkg.toLowerCase(Locale.ROOT);
         boolean isKnownBank = BANK_PACKAGES.contains(pkg)
             || pkgLow.contains("mirpay")
@@ -176,6 +279,8 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
             || pkgLow.contains("sberbank")
             || pkgLow.contains("tinkoff")
             || pkgLow.contains("tbank")
+            || pkgLow.contains("idamob")
+            || pkgLow.contains("tcsbank")
             || pkgLow.contains("alfabank")
             || pkgLow.contains("vtb")
             || pkgLow.contains("ozon.fintech")
@@ -189,6 +294,7 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
             || pkgLow.contains("mts.money");
 
         boolean hasPaymentKeyword = combinedLow.contains("покупка")
+            || combinedLow.contains("покупки")
             || combinedLow.contains("оплата")
             || combinedLow.contains("списание")
             || combinedLow.contains("списано")
@@ -206,12 +312,21 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
             || combinedLow.contains("выдача")
             || combinedLow.contains("mir pay")
             || combinedLow.contains("мир пэй")
+            || combinedLow.contains("карта mir")
             || combinedLow.contains("₽")
             || combinedLow.contains(" руб")
             || combinedLow.contains("руб.")
             || combinedLow.contains(" rub");
 
         if (!isKnownBank && !hasPaymentKeyword) return null;
+
+        // Дедупликация активных уведомлений (чтобы повторное сканирование шторки не добавляло дубль)
+        long postTime = sbn.getPostTime() > 0 ? sbn.getPostTime() : System.currentTimeMillis();
+        String sbnKey = sbn.getKey() != null ? sbn.getKey() : pkg;
+        String fingerprint = sbnKey + "|" + postTime + "|" + (title + "|" + text).hashCode();
+        if (!SigmaneyEventQueue.markSbnIfNew(getApplicationContext(), fingerprint)) {
+            return null;
+        }
 
         try {
             JSONObject obj = new JSONObject();
@@ -225,15 +340,56 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
             if (extraLinesArr.length() > 0) {
                 obj.put("extraLines", extraLinesArr);
             }
-            obj.put("timestamp", sbn.getPostTime() > 0 ? sbn.getPostTime() : System.currentTimeMillis());
+            obj.put("timestamp", postTime);
+            SigmaneyEventQueue.setLastDebugLog(getApplicationContext(),
+                pkg + " | " + (title.length() > 24 ? title.substring(0, 24) : title) + " -> queued");
             return obj;
         } catch (Exception ignored) {
             return null;
         }
     }
 
+    private void processSbn(StatusBarNotification sbn) {
+        if (sbn == null) return;
+        String pkg = sbn.getPackageName();
+        if (pkg == null || pkg.equals(getPackageName())) return;
+
+        Notification n = sbn.getNotification();
+        if (n == null) return;
+        if ((n.flags & Notification.FLAG_ONGOING_EVENT) != 0) return;
+
+        JSONObject obj = readPushNotificationEnhanced(sbn, pkg, n);
+        if (obj == null) return;
+
+        // ВСЕГДА сохраняем в очередь (не теряем события в фоне!), затем уведомляем активный WebView
+        SigmaneyEventQueue.enqueue(getApplicationContext(), obj);
+        SigmaneyAutoCapturePlugin.notifyQueueUpdated();
+    }
+
+    public static void scanActiveNow() {
+        SigmaneyNotificationListener inst = activeListener;
+        if (inst == null) return;
+        try {
+            StatusBarNotification[] active = inst.getActiveNotifications();
+            if (active == null) return;
+            for (StatusBarNotification sbn : active) {
+                inst.processSbn(sbn);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    @Override
+    public void onListenerConnected() {
+        super.onListenerConnected();
+        activeListener = this;
+        scanActiveNow();
+    }
+
     @Override
     public void onListenerDisconnected() {
+        if (activeListener == this) {
+            activeListener = null;
+        }
         super.onListenerDisconnected();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             try {
@@ -244,23 +400,7 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
 
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
-        if (sbn == null) return;
-        String pkg = sbn.getPackageName();
-        if (pkg == null || pkg.equals(getPackageName())) return;
-
-        Notification n = sbn.getNotification();
-        if (n == null) return;
-        if ((n.flags & Notification.FLAG_ONGOING_EVENT) != 0) return;
-        if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
-
-        Bundle extras = n.extras;
-        if (extras == null) return;
-
-        JSONObject obj = readPushNotificationEnhanced(sbn, pkg, n, extras);
-        if (obj == null) return;
-
-        // ВСЕГДА сохраняем в очередь (не теряем события в фоне!), затем уведомляем активный WebView
-        SigmaneyEventQueue.enqueue(getApplicationContext(), obj);
-        SigmaneyAutoCapturePlugin.notifyQueueUpdated();
+        activeListener = this;
+        processSbn(sbn);
     }
 }
