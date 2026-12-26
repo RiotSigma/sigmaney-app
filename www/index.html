@@ -4,7 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#1d4ed8" />
-  <title>Sigmaney — Учёт финансов v3.4</title>
+  <title>Sigmaney — Учёт финансов v3.7</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geologica:wght@500;600;700;800&family=Golos+Text:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%231d4ed8'/%3E%3Cstop offset='100%25' stop-color='%230ea5e9'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='512' height='512' rx='112' fill='url(%23g)'/%3E%3Ctext x='195' y='345' fill='%23fff' font-family='sans-serif' font-weight='800' font-size='270' text-anchor='middle'%3E%CE%A3%3C/text%3E%3Ctext x='358' y='345' fill='%23fff' font-family='sans-serif' font-weight='800' font-size='168' text-anchor='middle'%3E%E2%82%BD%3C/text%3E%3C/svg%3E" />
   <!-- Firebase Compat SDK (работает в браузере и Android WebView) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -32,7 +35,9 @@
       --radius: 16px;
       --nav-h: 68px;
       --header-h: 60px;
-      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+      --font: "Golos Text", "Trebuchet MS", "Segoe UI", sans-serif;
+      --font-display: "Geologica", "Golos Text", "Trebuchet MS", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
 
     html[data-theme="dark"] {
@@ -59,7 +64,20 @@
     html, body {
       margin: 0; padding: 0; font-family: var(--font);
       background: var(--bg); color: var(--text);
-      min-height: 100%; overflow-x: hidden; font-size: 15px; line-height: 1.45;
+      min-height: 100%; overflow-x: hidden; font-size: 15px; line-height: 1.48;
+      -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+    }
+    h1, h2, h3, .top-brand-name, .card-title, .modal-header h2, .brand-icon {
+      font-family: var(--font-display);
+      letter-spacing: -0.02em;
+    }
+    .kpi-val, .tx-amount, .split-sum-val, .legend-val, .count-pill {
+      font-family: var(--font-display);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.015em;
+    }
+    .status-log, code {
+      font-family: var(--font-mono);
     }
     button, input, select, textarea { font-family: inherit; font-size: 14px; color: var(--text); }
     .hidden { display: none !important; }
@@ -297,7 +315,7 @@
     }
     .guide-code-pre {
       margin: 0; padding: 10px 12px; max-height: 290px; overflow: auto;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-family: var(--font-mono);
       font-size: 11.5px; line-height: 1.45; white-space: pre; color: var(--text);
       user-select: all;
     }
@@ -1413,14 +1431,16 @@
         if (ac.smsEnabled) modes.push('СМС');
 
         if (ns.isNative) {
-          const ok = ns.notificationAccessGranted || ns.smsGranted;
+          const pushAlive = ns.notificationAccessGranted && (ns.listenerConnected !== false);
+          const pushText = !ns.notificationAccessGranted ? '✕' : (pushAlive ? '✓' : '⚠️ перезапустите');
+          const ok = pushAlive || ns.smsGranted;
           if (mini) {
-            mini.textContent = ok ? ('Авто: ' + (modes.join('+') || 'выкл')) : 'Нужны права Android';
+            mini.textContent = ok ? ('Авто: ' + (modes.join('+') || 'выкл')) : (ns.notificationAccessGranted ? 'Перевключите Push' : 'Нужны права Android');
             mini.className = 'badge ' + (ok ? 'badge-ok' : 'badge-warn');
           }
           if (bridge) {
-            bridge.textContent = `Push: ${ns.notificationAccessGranted ? '✓' : '✕'} • СМС: ${ns.smsGranted ? '✓' : '✕'}`;
-            bridge.className = 'badge ' + ((ns.notificationAccessGranted && ns.smsGranted) ? 'badge-ok' : 'badge-warn');
+            bridge.textContent = `Push: ${pushText} • СМС: ${ns.smsGranted ? '✓' : '✕'}`;
+            bridge.className = 'badge ' + ((pushAlive && ns.smsGranted) ? 'badge-ok' : 'badge-warn');
           }
           if (setBadge) { setBadge.textContent = 'Android APK'; setBadge.className = 'badge badge-ok'; }
         } else {
@@ -1928,8 +1948,9 @@
           if (added > 0) { renderAll(); showToast(`Автодобавлено операций: ${added}`); }
           if (logEl) {
             const tail = details.length ? ('\n' + details.slice(-5).join('\n')) : '';
-            const dbg = res?.debugLog ? ('\nПоследнее уведомление Android: ' + res.debugLog) : '';
-            logEl.textContent = `Проверено событий: ${events.length} (добавлено: ${added}, пропущено/дублей: ${skipped}).${tail}${dbg}`;
+            const srvState = res?.listenerConnected === false ? '\n⚠️ Сервис уведомлений не подключён — выкл/вкл Sigmaney в «Доступе к уведомлениям»' : '';
+            const dbg = res?.debugLog ? ('\nЛог Android:\n' + res.debugLog) : '';
+            logEl.textContent = `Проверено событий: ${events.length} (добавлено: ${added}, пропущено/дублей: ${skipped}).${tail}${srvState}${dbg}`;
             logEl.classList.remove('hidden');
           }
           await refreshNativeStatus();
@@ -2041,16 +2062,24 @@
         const cStore = String(c.store || '').trim().toLowerCase();
         const cFiscal = (c.fn && c.fd && c.fp) ? `${c.fn}_${c.fd}_${c.fp}` : '';
         const cTs = Number(c.createdAt) || Date.now();
+        const isRealtime = (src) => src === 'push' || src === 'sms';
+        const isReceiptDoc = (src) => src === 'mail' || src === 'qr';
         return state.transactions.some(tx => {
           const txFiscal = (tx.fn && tx.fd && tx.fp) ? `${tx.fn}_${tx.fd}_${tx.fp}` : '';
           if (cFiscal && txFiscal && cFiscal === txFiscal) return true;
           if (tx.type !== c.type) return false;
           if (parseFlexibleDate(tx.date) !== cDate || Math.round((Number(tx.amount) || 0) * 100) !== cAmt) return false;
-          // Push <-> SMS dedup within 10 min for exact same amount
-          if (['push', 'sms'].includes(c.source) && ['push', 'sms'].includes(tx.source)) {
-            if (Math.abs((Number(tx.createdAt) || 0) - cTs) <= 10 * 60 * 1000) return true;
+          const dtMs = Math.abs((Number(tx.createdAt) || 0) - cTs);
+          // 1) Push <-> SMS (или повтор того же push): дубликат только в окне 10 минут
+          if (isRealtime(c.source) && isRealtime(tx.source)) {
+            return dtMs <= 10 * 60 * 1000;
           }
-          return String(tx.store || '').trim().toLowerCase() === cStore || (c.source !== 'manual' && tx.source !== 'manual');
+          // 2) Push/SMS <-> Почта/QR: дубликат, если тот же магазин или пришли в пределах 2 часов
+          if ((isRealtime(c.source) && isReceiptDoc(tx.source)) || (isReceiptDoc(c.source) && isRealtime(tx.source))) {
+            return String(tx.store || '').trim().toLowerCase() === cStore || dtMs <= 2 * 60 * 60 * 1000;
+          }
+          // 3) Почта/QR без ФН/ФД/ФП: дубликат при совпадении магазина в тот же день
+          return String(tx.store || '').trim().toLowerCase() === cStore;
         });
       }
 
@@ -2312,6 +2341,7 @@
       function openMultiSplitEditor(parsed) {
         const totalFromItems = (parsed.items || []).reduce((s, i) => s + (Number(i.amount) || 0), 0);
         state.pendingSplitMeta = {
+          type: parsed.type === 'income' ? 'income' : 'expense',
           source: parsed.source || 'manual',
           fn: parsed.fn || '', fd: parsed.fd || '', fp: parsed.fp || '',
           targetAmount: parsed.targetAmount || totalFromItems || 0
@@ -2423,7 +2453,8 @@
         if (!bank) bank = parseBankPaymentText(text, 'sms', '', '', Date.now());
         if (bank) {
           openMultiSplitEditor({
-            source: 'sms',
+            type: bank.type,
+            source: bank.source || 'push',
             store: bank.store,
             date: bank.date,
             targetAmount: bank.amount,
@@ -2544,8 +2575,9 @@
         const textColor = isDark ? '#94a3b8' : '#5b677c';
         const gridColor = isDark ? 'rgba(148,163,184,0.16)' : 'rgba(15,23,42,0.09)';
         const expenses = state.transactions.filter(tx => tx.type === 'expense');
+        const chartFont = '"Golos Text", "Trebuchet MS", sans-serif';
         if (!expenses.length) {
-          ctx.fillStyle = textColor; ctx.font = '600 13px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillStyle = textColor; ctx.font = `600 13px ${chartFont}`; ctx.textAlign = 'center';
           ctx.fillText('Нет данных о расходах', width / 2, height / 2);
           summaryEl.textContent = 'График строится офлайн.'; return;
         }
@@ -2560,12 +2592,17 @@
           buckets.set(key, (buckets.get(key) || 0) + tx.amount);
         });
         const visible = Array.from(buckets.entries()).sort((a, b) => a[0].localeCompare(b[0])).slice(-12);
-        if (!visible.length) return;
+        if (!visible.length) {
+          ctx.fillStyle = textColor; ctx.font = `600 13px ${chartFont}`; ctx.textAlign = 'center';
+          ctx.fillText('Нет расходов за выбранный период', width / 2, height / 2);
+          summaryEl.textContent = 'Итого расходов: 0 ₽';
+          return;
+        }
 
         const padL = 48, padR = 12, padT = 22, padB = 34;
         const chartW = width - padL - padR, chartH = height - padT - padB;
         const maxVal = Math.max(...visible.map(e => e[1]), 1);
-        ctx.strokeStyle = gridColor; ctx.fillStyle = textColor; ctx.font = '600 10px sans-serif'; ctx.textAlign = 'right';
+        ctx.strokeStyle = gridColor; ctx.fillStyle = textColor; ctx.font = `600 10px ${chartFont}`; ctx.textAlign = 'right';
         for (let i = 0; i <= 3; i++) {
           const val = (maxVal / 3) * i, y = padT + chartH - (chartH * i) / 3;
           ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(width - padR, y); ctx.stroke();
@@ -3039,10 +3076,11 @@
         const wrap = document.getElementById('bankChipsContainer');
         if (!wrap) return;
         const active = state.settings.autoCapture?.banks || [];
-        wrap.innerHTML = SUPPORTED_BANKS.map(b => {
+        const realBanks = SUPPORTED_BANKS.filter(b => b.id !== 'mirpay' && b.id !== 'sbpay');
+        wrap.innerHTML = realBanks.map(b => {
           const on = active.includes(b.id);
           return `<button type="button" class="bank-chip ${on ? 'active' : ''}" data-toggle-bank="${b.id}">${escapeHtml(b.name)}</button>`;
-        }).join('');
+        }).join('') + `<div style="width:100%; font-size:11.5px; color:var(--text-muted); margin-top:4px;">Mir Pay и СБПэй — приложения оплаты, они работают для карт любых банков автоматически.</div>`;
       }
 
       function renderAll() {
@@ -3067,7 +3105,7 @@
         document.getElementById('setAutoAccount').innerHTML = accOptions;
         document.getElementById('setAutoAccount').value = state.settings.autoCapture?.defaultAccountId || '';
 
-        const recent = [...state.transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
+        const recent = [...state.transactions].sort((a, b) => b.date.localeCompare(a.date) || (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0)).slice(0, 6);
         document.getElementById('recentTxList').innerHTML = recent.length
           ? recent.map(tx => renderTxCard(tx, allCats)).join('')
           : `<div class="empty-state">Операций пока нет.</div>`;
@@ -3143,7 +3181,7 @@
             if (cf.maxAmt && tx.amount > Number(cf.maxAmt)) return false;
           }
           return true;
-        }).sort((a, b) => b.date.localeCompare(a.date));
+        }).sort((a, b) => b.date.localeCompare(a.date) || (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
 
         const sum = filtered.reduce((s, t) => s + (t.type === 'expense' ? t.amount : 0), 0);
         document.getElementById('allReceiptsSummary').textContent = `Чеков: ${filtered.length} • Расходы: ${formatMoney(sum)}`;
@@ -3166,6 +3204,9 @@
         document.documentElement.setAttribute('data-theme', next);
         Storage.set(THEME_KEY, next);
         document.getElementById('themeToggleBtn').textContent = next === 'dark' ? '☀️' : '🌙';
+        const metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme) metaTheme.setAttribute('content', next === 'dark' ? '#0b1120' : '#1d4ed8');
+        if (state.activeTab === 'charts') requestAnimationFrame(() => { renderOfflineBarChart(); renderOfflineDonutChart(); });
       }
 
       /* =====================================================================
@@ -3254,8 +3295,13 @@
         document.getElementById('forcePushCloudBtn').addEventListener('click', () => pushSnapshotToCloud(false));
         document.getElementById('forcePullCloudBtn').addEventListener('click', async () => {
           if (!fbReady || !state.uid) return;
-          const doc = await fbDb.collection('users').doc(state.uid).get();
-          if (doc.exists) { applySnapshot(doc.data()); renderAll(); showToast('Загружено из облака'); }
+          try {
+            const doc = await fbDb.collection('users').doc(state.uid).get();
+            if (doc.exists) { applySnapshot(doc.data()); renderAll(); showToast('Загружено из облака'); }
+            else showToast('В облаке пока нет сохранённых данных');
+          } catch (err) {
+            showToast('Ошибка загрузки из облака: ' + (err?.message || 'нет сети'));
+          }
         });
 
         // Export / Import JSON backup
@@ -3315,9 +3361,23 @@
         });
         document.addEventListener('click', (e) => {
           const delTx = e.target.closest('[data-del-tx]');
-          if (delTx) { state.transactions = state.transactions.filter(t => t.id !== delTx.getAttribute('data-del-tx')); persistData(); renderAll(); return; }
+          if (delTx) {
+            const txId = delTx.getAttribute('data-del-tx');
+            const removed = state.transactions.find(t => t.id === txId);
+            if (removed && removed.accountId) {
+              const acc = state.accounts.find(a => a.id === removed.accountId);
+              if (acc) acc.balance = Number((Number(acc.balance) - (removed.type === 'income' ? removed.amount : -removed.amount)).toFixed(2));
+            }
+            state.transactions = state.transactions.filter(t => t.id !== txId);
+            persistData(); renderAll(); return;
+          }
           const delAcc = e.target.closest('[data-del-acc]');
-          if (delAcc) { state.accounts = state.accounts.filter(a => a.id !== delAcc.getAttribute('data-del-acc')); persistData(); renderAll(); return; }
+          if (delAcc) {
+            const accId = delAcc.getAttribute('data-del-acc');
+            state.accounts = state.accounts.filter(a => a.id !== accId);
+            if (state.settings.autoCapture?.defaultAccountId === accId) state.settings.autoCapture.defaultAccountId = '';
+            persistData(); renderAll(); return;
+          }
           const delMb = e.target.closest('[data-del-mb]');
           if (delMb) { state.mailBridges = state.mailBridges.filter(m => m.id !== delMb.getAttribute('data-del-mb')); persistData(); renderAll(); showToast('Почта удалена'); return; }
 
@@ -3474,12 +3534,12 @@
 
         document.getElementById('btnOpenCaptureTester').addEventListener('click', () => {
           const presets = [
-            { label: 'Mir Pay Push', ch: 'push', sender: 'Mir Pay', body: 'Оплата прошла. 540 ₽ • PYATEROCHKA' },
-            { label: 'Т-Банк Push', ch: 'push', sender: 'Т-Банк', body: 'Покупка, карта *4821. 540 ₽. PYATEROCHKA. Доступно 14 200 ₽' },
+            { label: 'Mir Pay (290 ₽)', ch: 'push', sender: 'Оплата покупки', body: 'Сумма 290 ₽. 09.12.2026, 11:47. Карта Mir • • • • 2725' },
+            { label: 'Т-Банк Пополнение', ch: 'push', sender: 'Сбербанк', body: 'Пополнение на 400 ₽, счет RUB. Павел Ф. Доступно 17 872,47 ₽' },
+            { label: 'Т-Банк Перевод', ch: 'push', sender: 'Озон Банк', body: 'Перевод на 892 ₽, счет RUB. Егор Е. Баланс 2 629,47 ₽' },
             { label: 'Т-Банк (−₽)', ch: 'push', sender: '−690 ₽', body: 'ВкусВилл. Карта *4821. Доступно 11 500 ₽' },
             { label: 'Сбер 900 СМС', ch: 'sms', sender: '900', body: 'MIR-1234 15:20 Покупка 320р КОФЕЙНЯ Баланс: 8450р' },
-            { label: 'Альфа Push', ch: 'push', sender: 'Альфа-Банк', body: 'Оплата 1 290,50 ₽. АПТЕКА ГОРЗДРАВ. Карта *7788' },
-            { label: 'ВТБ СМС', ch: 'sms', sender: 'VTB', body: 'Карта *9012. Оплата 890 RUB. YANDEX GO. Доступно 22000 RUB' }
+            { label: 'Альфа Push', ch: 'push', sender: 'Альфа-Банк', body: 'Оплата 1 290,50 ₽. АПТЕКА ГОРЗДРАВ. Карта *7788' }
           ];
           const wrap = document.getElementById('testerPresets');
           wrap.innerHTML = presets.map((p, i) => `<button type="button" class="cf-chip" data-preset="${i}">${escapeHtml(p.label)}</button>`).join('');
@@ -3569,10 +3629,12 @@
           });
           const cats = Object.keys(grouped);
           if (!cats.length) return showToast('Добавьте хотя бы одну позицию с суммой > 0');
+          const txType = meta.type === 'income' ? 'income' : 'expense';
+          const defAccId = (meta.source === 'push' || meta.source === 'sms') ? (state.settings.autoCapture?.defaultAccountId || '') : '';
           cats.forEach((cat, idx) => addTransaction({
-            type: 'expense', amount: Number(grouped[cat].amount.toFixed(2)),
+            type: txType, amount: Number(grouped[cat].amount.toFixed(2)),
             store: cats.length > 1 ? `${store} (${cat})` : store,
-            category: cat, date, source: meta.source,
+            category: cat, date, source: meta.source, accountId: defAccId,
             fn: meta.fn ? `${meta.fn}_${idx}` : '', fd: meta.fd, fp: meta.fp, items: grouped[cat].items
           }));
           document.getElementById('multiSplitCard').classList.add('hidden');
@@ -3617,6 +3679,9 @@
             maybeRunAutoMailSync(false);
           }
         });
+        window.addEventListener('resize', () => {
+          if (state.uid && state.activeTab === 'charts') renderOfflineBarChart();
+        });
       }
 
       /* =====================================================================
@@ -3651,6 +3716,19 @@
           } else {
             stopMailAutoSyncScheduler();
             state.uid = null;
+            state.displayName = '';
+            state.transactions = [];
+            state.accounts = [];
+            state.customFilters = [];
+            state.mailBridges = [];
+            state.catDb = { 1: {}, 2: {}, 3: {} };
+            state.guideDone = {};
+            state.guideOpenSteps = {};
+            state.settings = defaultSettings();
+            state.updatedAt = 0;
+            state.activeCustomFilterId = null;
+            state.pendingSplitMeta = null;
+            state.pendingCloudSnapshot = null;
             document.getElementById('appShell').classList.add('hidden');
             document.getElementById('authScreen').classList.remove('hidden');
             startUnauthPcMonitor();

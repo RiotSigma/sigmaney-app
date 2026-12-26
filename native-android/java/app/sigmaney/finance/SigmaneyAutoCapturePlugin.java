@@ -41,6 +41,9 @@ public class SigmaneyAutoCapturePlugin extends Plugin {
         super.handleOnResume();
         activeInstance = this;
         isForeground = true;
+        if (isNotificationAccessGranted() && !SigmaneyNotificationListener.isConnected()) {
+            SigmaneyNotificationListener.requestServiceRebind(getContext());
+        }
         notifyQueueUpdated();
     }
 
@@ -68,9 +71,9 @@ public class SigmaneyAutoCapturePlugin extends Plugin {
         SigmaneyAutoCapturePlugin inst = activeInstance;
         if (inst == null || !isForeground || inst.getBridge() == null) return;
         try {
-            JSObject payload = new JSObject();
             int pending = SigmaneyEventQueue.count(inst.getContext());
             if (pending <= 0) return;
+            JSObject payload = new JSObject();
             payload.put("pendingCount", pending);
             inst.notifyListeners("paymentQueueUpdated", payload, false);
         } catch (Exception ignored) {}
@@ -92,12 +95,17 @@ public class SigmaneyAutoCapturePlugin extends Plugin {
         boolean cam = ContextCompat.checkSelfPermission(getContext(), Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
         boolean sms = ContextCompat.checkSelfPermission(getContext(), Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED;
         boolean notif = isNotificationAccessGranted();
+        boolean connected = SigmaneyNotificationListener.isConnected();
+        if (notif && !connected) {
+            SigmaneyNotificationListener.requestServiceRebind(getContext());
+        }
 
         JSObject ret = new JSObject();
         ret.put("isNative", true);
         ret.put("platform", "android");
         ret.put("cameraGranted", cam);
         ret.put("notificationAccessGranted", notif);
+        ret.put("listenerConnected", connected);
         ret.put("smsGranted", sms);
         ret.put("pendingCount", SigmaneyEventQueue.count(getContext()));
         call.resolve(ret);
@@ -166,6 +174,9 @@ public class SigmaneyAutoCapturePlugin extends Plugin {
 
     @PluginMethod
     public void drainPendingEvents(PluginCall call) {
+        if (isNotificationAccessGranted() && !SigmaneyNotificationListener.isConnected()) {
+            SigmaneyNotificationListener.requestServiceRebind(getContext());
+        }
         SigmaneyNotificationListener.scanActiveNow();
         JSONArray drained = SigmaneyEventQueue.drain(getContext());
         JSArray jsArr = new JSArray();
@@ -174,7 +185,8 @@ public class SigmaneyAutoCapturePlugin extends Plugin {
         }
         JSObject ret = new JSObject();
         ret.put("events", jsArr);
-        ret.put("debugLog", SigmaneyEventQueue.getLastDebugLog(getContext()));
+        ret.put("listenerConnected", SigmaneyNotificationListener.isConnected());
+        ret.put("debugLog", SigmaneyEventQueue.getDebugLog(getContext()));
         call.resolve(ret);
     }
 }

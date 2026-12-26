@@ -1,7 +1,9 @@
 package app.sigmaney.finance;
 
 import android.app.Notification;
+import android.app.Person;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
@@ -69,6 +71,19 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
         "ru.yoo.money"
     ));
 
+    public static boolean isConnected() {
+        return activeListener != null;
+    }
+
+    public static void requestServiceRebind(Context ctx) {
+        if (ctx == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return;
+        try {
+            NotificationListenerService.requestRebind(
+                new ComponentName(ctx.getApplicationContext(), SigmaneyNotificationListener.class)
+            );
+        } catch (Throwable ignored) {}
+    }
+
     private static boolean isOtpOrSecurityCode(String low) {
         return low.contains("код подтвержден")
             || low.contains("код доступа")
@@ -79,6 +94,36 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
             || low.contains("пароль для входа")
             || low.contains("verification code")
             || low.contains(" otp ");
+    }
+
+    private static String clip(String s, int maxLen) {
+        if (s == null) return "";
+        String clean = s.replace('\n', ' ').replace('\r', ' ').trim();
+        return clean.length() > maxLen ? clean.substring(0, maxLen) + "…" : clean;
+    }
+
+    private static boolean isKnownFinancialPackage(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return false;
+        if (BANK_PACKAGES.contains(pkg)) return true;
+        String pkgLow = pkg.toLowerCase(Locale.ROOT);
+        return pkgLow.contains("mirpay")
+            || pkgLow.contains("sbpay")
+            || pkgLow.contains("sberbank")
+            || pkgLow.contains("tinkoff")
+            || pkgLow.contains("tbank")
+            || pkgLow.contains("idamob")
+            || pkgLow.contains("tcsbank")
+            || pkgLow.contains("alfabank")
+            || pkgLow.contains("vtb")
+            || pkgLow.contains("ozon.fintech")
+            || pkgLow.contains("yandex.bank")
+            || pkgLow.contains("yandex.pay")
+            || pkgLow.contains("raiffeisen")
+            || pkgLow.contains("gazprombank")
+            || pkgLow.contains("sovcom")
+            || pkgLow.contains("pochtabank")
+            || pkgLow.contains("mts.bank")
+            || pkgLow.contains("mts.money");
     }
 
     private static String extractFullText(Notification n, Bundle extras) {
@@ -130,13 +175,17 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
     }
 
     @SuppressWarnings("deprecation")
-    private List<String> extractTextFromRemoteViews(Notification n) {
+    private List<String> extractTextFromRemoteViews(String pkg, Notification n) {
         List<String> out = new ArrayList<>();
         try {
             RemoteViews rv = n.bigContentView != null ? n.bigContentView : n.contentView;
             if (rv == null) return out;
-            FrameLayout container = new FrameLayout(getApplicationContext());
-            View view = rv.apply(getApplicationContext(), container);
+            Context remoteCtx = getApplicationContext();
+            try {
+                remoteCtx = createPackageContext(pkg, Context.CONTEXT_IGNORE_SECURITY);
+            } catch (Throwable ignored) {}
+            FrameLayout container = new FrameLayout(remoteCtx);
+            View view = rv.apply(remoteCtx, container);
             collectTextViews(view, out);
         } catch (Throwable ignored) {}
         return out;
@@ -161,13 +210,15 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
     }
 
     /**
-     * Расширенное чтение push-уведомлений (v3.6):
-     * извлекает все стандартные extras + MessagingStyle + InboxStyle +
-     * RemoteViews (если кастомный макет) + appName, не отбрасывает
-     * содержательные групповые уведомления и поддерживает активный скан шторки.
+     * Расширенное чтение push-уведомлений (v3.7):
+     * - Читает стандартные extras, MessagingStyle (включая android.app.Person), InboxStyle,
+     *   tickerText и кастомные RemoteViews с правильным createPackageContext(pkg).
+     * - Пишет диагностику в кольцевой буфер даже при раннем отклонении банковского push.
+     * - Не блокирует живые события (onNotificationPosted) через seen_sbn_keys.
      */
-    private JSONObject readPushNotificationEnhanced(StatusBarNotification sbn, String pkg, Notification n) {
+    private JSONObject readPushNotificationEnhanced(StatusBarNotification sbn, String pkg, Notification n, boolean isActiveScan) {
         Bundle extras = n.extras;
+        boolean isKnownBank = isKnownFinancialPackage(pkg);
         String title = "";
         String subText = "";
         JSONArray extraLinesArr = new JSONArray();
@@ -218,6 +269,14 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
                             CharSequence msgSender = mb.getCharSequence("sender");
                             if (msgSender != null && msgSender.length() > 0) {
                                 title = msgSender.toString().trim();
+                            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                Parcelable sp = mb.getParcelable("sender_person");
+                                if (sp instanceof Person) {
+                                    CharSequence pn = ((Person) sp).getName();
+                                    if (pn != null && pn.length() > 0) {
+                                        title = pn.toString().trim();
+                                    }
+                                }
                             }
                         }
                     }
@@ -225,9 +284,9 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
             }
         }
 
-        // Резерв для кастомных RemoteViews (если extras не содержат текст операции)
+        // Резерв для кастомных RemoteViews с контекстом исходного пакета (фикс Resources.NotFoundException)
         if (text.isEmpty() && extraLinesArr.length() == 0) {
-            List<String> rvTexts = extractTextFromRemoteViews(n);
+            List<String> rvTexts = extractTextFromRemoteViews(pkg, n);
             for (String s : rvTexts) {
                 if (title.isEmpty()) {
                     title = s;
@@ -248,9 +307,14 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
             }
             text = fb.toString();
         }
-        if (text.isEmpty() && title.isEmpty()) return null;
+        if (text.isEmpty() && title.isEmpty()) {
+            if (isKnownBank && !isActiveScan) {
+                SigmaneyEventQueue.appendDebugLog(getApplicationContext(),
+                    pkg + " | SKIP:empty_text | flags=" + n.flags);
+            }
+            return null;
+        }
 
-        // Если это summary группы — пропускаем ТОЛЬКО если внутри нет денежной суммы/валюты
         boolean isGroupSummary = (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0;
         StringBuilder lowBuilder = new StringBuilder();
         lowBuilder.append(title).append(' ').append(text).append(' ').append(subText);
@@ -260,9 +324,19 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
         String combinedLow = lowBuilder.toString().toLowerCase(Locale.ROOT);
 
         if (isGroupSummary && !combinedLow.contains("₽") && !combinedLow.contains(" руб") && !combinedLow.contains(" rub")) {
+            if (isKnownBank && !isActiveScan) {
+                SigmaneyEventQueue.appendDebugLog(getApplicationContext(),
+                    pkg + " | SKIP:group_summary | " + clip(title, 20));
+            }
             return null;
         }
-        if (isOtpOrSecurityCode(combinedLow)) return null;
+        if (isOtpOrSecurityCode(combinedLow)) {
+            if (isKnownBank && !isActiveScan) {
+                SigmaneyEventQueue.appendDebugLog(getApplicationContext(),
+                    pkg + " | SKIP:otp | " + clip(title, 20));
+            }
+            return null;
+        }
 
         String appName = "";
         try {
@@ -271,27 +345,6 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
             CharSequence label = pm.getApplicationLabel(ai);
             if (label != null) appName = label.toString().trim();
         } catch (Exception ignored) {}
-
-        String pkgLow = pkg.toLowerCase(Locale.ROOT);
-        boolean isKnownBank = BANK_PACKAGES.contains(pkg)
-            || pkgLow.contains("mirpay")
-            || pkgLow.contains("sbpay")
-            || pkgLow.contains("sberbank")
-            || pkgLow.contains("tinkoff")
-            || pkgLow.contains("tbank")
-            || pkgLow.contains("idamob")
-            || pkgLow.contains("tcsbank")
-            || pkgLow.contains("alfabank")
-            || pkgLow.contains("vtb")
-            || pkgLow.contains("ozon.fintech")
-            || pkgLow.contains("yandex.bank")
-            || pkgLow.contains("yandex.pay")
-            || pkgLow.contains("raiffeisen")
-            || pkgLow.contains("gazprombank")
-            || pkgLow.contains("sovcom")
-            || pkgLow.contains("pochtabank")
-            || pkgLow.contains("mts.bank")
-            || pkgLow.contains("mts.money");
 
         boolean hasPaymentKeyword = combinedLow.contains("покупка")
             || combinedLow.contains("покупки")
@@ -310,21 +363,26 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
             || combinedLow.contains("платёж")
             || combinedLow.contains("платеж")
             || combinedLow.contains("выдача")
+            || combinedLow.contains("сумма")
             || combinedLow.contains("mir pay")
             || combinedLow.contains("мир пэй")
             || combinedLow.contains("карта mir")
             || combinedLow.contains("₽")
             || combinedLow.contains(" руб")
             || combinedLow.contains("руб.")
+            || combinedLow.contains("р.")
             || combinedLow.contains(" rub");
 
         if (!isKnownBank && !hasPaymentKeyword) return null;
 
-        // Дедупликация активных уведомлений (чтобы повторное сканирование шторки не добавляло дубль)
         long postTime = sbn.getPostTime() > 0 ? sbn.getPostTime() : System.currentTimeMillis();
         String sbnKey = sbn.getKey() != null ? sbn.getKey() : pkg;
         String fingerprint = sbnKey + "|" + postTime + "|" + (title + "|" + text).hashCode();
-        if (!SigmaneyEventQueue.markSbnIfNew(getApplicationContext(), fingerprint)) {
+
+        // При повторном сканировании шторки не дублируем уже поставленные уведомления;
+        // для живого onNotificationPosted всегда записываем отпечаток и ставим в очередь.
+        boolean isNew = SigmaneyEventQueue.markSbnIfNew(getApplicationContext(), fingerprint);
+        if (isActiveScan && !isNew) {
             return null;
         }
 
@@ -341,24 +399,29 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
                 obj.put("extraLines", extraLinesArr);
             }
             obj.put("timestamp", postTime);
-            SigmaneyEventQueue.setLastDebugLog(getApplicationContext(),
-                pkg + " | " + (title.length() > 24 ? title.substring(0, 24) : title) + " -> queued");
+            SigmaneyEventQueue.appendDebugLog(getApplicationContext(),
+                pkg + " | OK | " + clip(title, 20) + " | " + clip(text, 34));
             return obj;
         } catch (Exception ignored) {
             return null;
         }
     }
 
-    private void processSbn(StatusBarNotification sbn) {
+    private void processSbn(StatusBarNotification sbn, boolean isActiveScan) {
         if (sbn == null) return;
         String pkg = sbn.getPackageName();
         if (pkg == null || pkg.equals(getPackageName())) return;
 
         Notification n = sbn.getNotification();
         if (n == null) return;
-        if ((n.flags & Notification.FLAG_ONGOING_EVENT) != 0) return;
+        if ((n.flags & Notification.FLAG_ONGOING_EVENT) != 0) {
+            if (isKnownFinancialPackage(pkg) && !isActiveScan) {
+                SigmaneyEventQueue.appendDebugLog(getApplicationContext(), pkg + " | SKIP:ongoing");
+            }
+            return;
+        }
 
-        JSONObject obj = readPushNotificationEnhanced(sbn, pkg, n);
+        JSONObject obj = readPushNotificationEnhanced(sbn, pkg, n, isActiveScan);
         if (obj == null) return;
 
         // ВСЕГДА сохраняем в очередь (не теряем события в фоне!), затем уведомляем активный WebView
@@ -373,7 +436,7 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
             StatusBarNotification[] active = inst.getActiveNotifications();
             if (active == null) return;
             for (StatusBarNotification sbn : active) {
-                inst.processSbn(sbn);
+                inst.processSbn(sbn, true);
             }
         } catch (Throwable ignored) {}
     }
@@ -382,6 +445,7 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
     public void onListenerConnected() {
         super.onListenerConnected();
         activeListener = this;
+        SigmaneyEventQueue.appendDebugLog(getApplicationContext(), "Listener connected");
         scanActiveNow();
     }
 
@@ -401,6 +465,6 @@ public class SigmaneyNotificationListener extends NotificationListenerService {
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
         activeListener = this;
-        processSbn(sbn);
+        processSbn(sbn, false);
     }
 }

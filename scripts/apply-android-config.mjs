@@ -146,8 +146,8 @@ if (fs.existsSync(manifestPath)) {
 // 4. Patch build.gradle versionName / versionCode & persistent Release signing config
 if (fs.existsSync(buildGradlePath)) {
   let gradle = fs.readFileSync(buildGradlePath, 'utf8');
-  gradle = gradle.replace(/versionCode\s+\d+/, 'versionCode 360');
-  gradle = gradle.replace(/versionName\s+"[^"]+"/, 'versionName "3.6.0"');
+  gradle = gradle.replace(/versionCode\s+\d+/, 'versionCode 370');
+  gradle = gradle.replace(/versionName\s+"[^"]+"/, 'versionName "3.7.0"');
 
   if (!gradle.includes('SIGMANEY_KEYSTORE_PATH') && /buildTypes\s*\{\s*release\s*\{/.test(gradle)) {
     const replacement = `signingConfigs {
@@ -173,5 +173,5 @@ if (fs.existsSync(buildGradlePath)) {
     gradle = gradle.replace(/buildTypes\s*\{\s*release\s*\{/, replacement);
   }
   fs.writeFileSync(buildGradlePath, gradle, 'utf8');
-  console.log('[Sigmaney] Updated build.gradle to v3.3.0 (versionCode 360, Release V1+V2+V3 signing)');
+  console.log('[Sigmaney] Updated build.gradle to v3.3.0 (versionCode 370, Release V1+V2+V3 signing)');
 }

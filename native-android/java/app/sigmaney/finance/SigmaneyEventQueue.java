@@ -9,9 +9,10 @@ public final class SigmaneyEventQueue {
     private static final String PREFS_NAME = "sigmaney_auto_capture_prefs";
     private static final String KEY_QUEUE = "pending_events_json";
     private static final String KEY_SEEN_KEYS = "seen_sbn_keys_json";
-    private static final String KEY_LAST_DEBUG = "last_debug_log";
+    private static final String KEY_DEBUG_RING = "debug_log_ring_json";
     private static final int MAX_EVENTS = 150;
     private static final int MAX_SEEN_KEYS = 120;
+    private static final int MAX_DEBUG_LINES = 6;
     private static final long DEDUP_WINDOW_MS = 5000L;
 
     private SigmaneyEventQueue() {}
@@ -42,16 +43,43 @@ public final class SigmaneyEventQueue {
         return true;
     }
 
-    public static synchronized void setLastDebugLog(Context ctx, String msg) {
-        if (ctx == null || msg == null) return;
+    public static synchronized void appendDebugLog(Context ctx, String msg) {
+        if (ctx == null || msg == null || msg.isEmpty()) return;
         SharedPreferences prefs = ctx.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        prefs.edit().putString(KEY_LAST_DEBUG, msg).apply();
+        JSONArray arr;
+        try {
+            arr = new JSONArray(prefs.getString(KEY_DEBUG_RING, "[]"));
+        } catch (Exception e) {
+            arr = new JSONArray();
+        }
+        arr.put(msg);
+        if (arr.length() > MAX_DEBUG_LINES) {
+            JSONArray trimmed = new JSONArray();
+            for (int i = arr.length() - MAX_DEBUG_LINES; i < arr.length(); i++) {
+                trimmed.put(arr.opt(i));
+            }
+            arr = trimmed;
+        }
+        prefs.edit().putString(KEY_DEBUG_RING, arr.toString()).apply();
     }
 
-    public static synchronized String getLastDebugLog(Context ctx) {
+    public static synchronized String getDebugLog(Context ctx) {
         if (ctx == null) return "";
         SharedPreferences prefs = ctx.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        return prefs.getString(KEY_LAST_DEBUG, "");
+        try {
+            JSONArray arr = new JSONArray(prefs.getString(KEY_DEBUG_RING, "[]"));
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < arr.length(); i++) {
+                String s = arr.optString(i, "");
+                if (!s.isEmpty()) {
+                    if (sb.length() > 0) sb.append("\n");
+                    sb.append(s);
+                }
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     public static synchronized void enqueue(Context ctx, JSONObject eventObj) {

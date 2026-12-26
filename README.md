@@ -1,4 +1,4 @@
-# Sigmaney (v3.4)
+# Sigmaney (v3.7)
 
 Кроссплатформенное мобильное приложение для учёта личных финансов и автоматического сбора чеков на Android и iOS (Capacitor 6).
 
@@ -19,4 +19,4 @@
 
 ## Сборка для iOS (.ipa)
 1. Вкладка **Actions → Build Sigmaney iOS IPA → Run workflow** (собирается на `macos-latest`).
-2. Скачайте артефакт `sigmaney-v3.4-ios-unsigned.ipa` и установите на iPhone через **AltStore / SideStore / Sideloadly** (или подпишите через Xcode / Apple Developer Account для TestFlight).
+2. Скачайте артефакт `sigmaney-v3.7-ios-unsigned.ipa` и установите на iPhone через **AltStore / SideStore / Sideloadly** (или подпишите через Xcode / Apple Developer Account для TestFlight).

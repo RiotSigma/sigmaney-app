@@ -1,0 +1,51 @@
+name: Build Sigmaney iOS IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Generate iOS project & apply Sigmaney iOS config
+        env:
+          LANG: en_US.UTF-8
+        run: |
+          rm -rf ios
+          npx cap add ios
+          npx cap sync ios
+          node scripts/apply-ios-config.mjs
+
+      - name: Build Unsigned IPA (for AltStore / SideStore / Sideloadly / TrollStore)
+        run: |
+          cd ios/App
+          xcodebuild \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/App.app
+          zip -r -y sigmaney-v3.7-ios-unsigned.ipa Payload
+
+      - name: Upload iOS IPA Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: sigmaney-v3.7-ios-ipa
+          path: ios/App/sigmaney-v3.7-ios-unsigned.ipa
